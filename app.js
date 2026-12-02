@@ -190,6 +190,29 @@ const TRAINP = new Path2D('M-4-6h8a1 1 0 0 1 1 1v8l-1.5 1H-3.5L-5 3v-8a1 1 0 0 1
 const roadAlpha = () => { const k = view.k; return st.type === 'sat' ? Math.max(.42, Math.min(1, 1 - (k - 5) / 28)) : Math.max(.55, Math.min(1, 1 - (k - 14) / 70)); };
 const SHC = { A: ['#1f5fd1', '#fff'], N: ['#c8322b', '#fff'], R: ['#f2c230', '#000'], P: ['#f2f2f2', '#000'] };
 const SHK = { A: 2.2, N: 3.5, R: 7, P: 14 };
+
+// ===== Mapbox satellite underlay (GitHub build only). Falls back to the bundled 10 m imagery if Mapbox cannot load. =====
+const MBTOKEN = 'pk.eyJ1IjoiZ25hd2VkIiwiYSI6ImNteDV1aDVxMDBicXIyenBueTFrdTdnNjAifQ.yIcdRcW2Crie6Gql6njnTw', MBVER = 'v3.9.0';
+let MB = null, mbReady = false, mbFail = false, mbBusy = false;
+function mbInit() {
+  if (MB || mbBusy || mbFail) return; mbBusy = true;
+  const bad = () => { mbFail = true; mbReady = false; mbBusy = false; $('mb').classList.remove('on'); req(); };
+  if (!navigator.onLine) { bad(); return; }
+  const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = `https://api.mapbox.com/mapbox-gl-js/${MBVER}/mapbox-gl.css`; document.head.appendChild(css);
+  const sc = document.createElement('script'); sc.src = `https://api.mapbox.com/mapbox-gl-js/${MBVER}/mapbox-gl.js`; sc.onerror = bad;
+  sc.onload = () => { try {
+    mapboxgl.accessToken = MBTOKEN;
+    MB = new mapboxgl.Map({ container: 'mb', style: 'mapbox://styles/mapbox/satellite-v9', interactive: false, attributionControl: true, logoPosition: 'bottom-right', fadeDuration: 0, maxZoom: 24, renderWorldCopies: false, center: [-6, 31.5], zoom: 5, trackResize: false });
+    MB.on('load', () => { const cc = document.querySelector('#mb .mapboxgl-control-container'); if (cc) $('mbc').appendChild(cc); mbReady = true; mbBusy = false; req(); });
+    MB.on('error', e => { const s = e && e.error && e.error.status; if (s === 401 || s === 403 || !mbReady) bad(); });
+  } catch (e) { bad(); } };
+  document.head.appendChild(sc);
+}
+function mbSync() {
+  const wx = (W / 2 - view.x) / view.k, wy = (H / 2 - view.y) / view.k, [lon, lat] = unproj(wx, wy), P = D.proj;
+  const z = Math.log2(2 * Math.PI * P.scale * view.k / 512);
+  MB.resize(); MB.jumpTo({ center: [lon, lat], zoom: z });
+}
 let naT = 0;
 function draw() {
   if (!D) return; const k = view.k, sat = st.type === 'sat'; hits = [];
@@ -197,7 +220,9 @@ function draw() {
   setWorld(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   P2.nbr.forEach(p => { ctx.fillStyle = '#1b1d22'; ctx.fill(p); ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 1 / k; ctx.stroke(p); });
   ctx.fillStyle = '#111113'; ctx.fill(P2.country);
-  if (sat) { const vb = VB(), lv = [8]; if (k >= 6) lv.push(11); if (k >= 20) lv.push(13); if (k >= 48) lv.push(14); ctx.save(); ctx.clip(P2.country); ctx.imageSmoothingQuality = 'high';
+  const mbOn = sat && !mbFail; if (mbOn && !MB) mbInit(); $('mb').classList.toggle('on', mbOn && mbReady);
+  if (mbOn && mbReady) { mbSync(); ctx.save(); ctx.clip(P2.country); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.fillRect(-500, -500, 2000, 2200); ctx.restore(); }
+  else if (sat) { const vb = VB(), lv = [8]; if (k >= 6) lv.push(11); if (k >= 20) lv.push(13); if (k >= 48) lv.push(14); ctx.save(); ctx.clip(P2.country); ctx.imageSmoothingQuality = 'high';
     const fade = Math.min(1, Math.max(0, (k - kMin() * .9) / (kMin() * .5))); ctx.globalAlpha = .55 + .45 * fade;
     for (const z of lv) for (const s of D.sat) { if (s.z !== z || s.x0 > vb[2] || s.x1 < vb[0] || s.y0 > vb[3] || s.y1 < vb[1]) continue; const im = getSat(s); if (im.complete && im.naturalWidth) ctx.drawImage(im, s.x0, s.y0, s.x1 - s.x0, s.y1 - s.y0); }
     ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect(-500, -500, 2000, 2200); ctx.restore(); }

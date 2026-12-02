@@ -16,6 +16,9 @@
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;background:#020a16;color:var(--ink);overflow:hidden}
 body{font:14px/1.42 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.005em}
+#mb{position:fixed;inset:0;width:100vw;height:100dvh;display:none}#mb.on{display:block}
+#mbc{position:fixed;inset:0;pointer-events:none;z-index:2}#mbc *{pointer-events:none}#mbc a{pointer-events:auto}
+#mbc .mapboxgl-ctrl-bottom-right{right:8px;bottom:6px}#mbc .mapboxgl-ctrl-attrib{background:rgba(0,0,0,.45)!important;color:#ddd;font-size:10px;border-radius:8px}#mbc .mapboxgl-ctrl-attrib a{color:#ddd}
 #cv{position:fixed;inset:0;width:100vw;height:100dvh;touch-action:none;cursor:grab;display:block}
 #cv.drag{cursor:grabbing}
 .glass{background:var(--glass);-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);border:.5px solid rgba(255,255,255,.14);box-shadow:0 12px 40px rgba(0,0,0,.45),inset 0 .5px 0 rgba(255,255,255,.18)}
@@ -232,6 +235,7 @@ details.ver ul{margin:0;padding:0 14px 12px 30px;font-size:13px;color:rgba(255,2
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head>
 <body>
+<div id="mb" aria-hidden="true"></div><div id="mbc"></div>
 <canvas id="cv" aria-label="Interactive map of Morocco"></canvas>
 <div class="top" id="topbar">
  <div class="search glass"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="color:var(--sub)"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
