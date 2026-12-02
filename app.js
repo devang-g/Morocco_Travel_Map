@@ -1,6 +1,6 @@
 // Morocco Trip Map v6: canvas map engine (+ Mapbox satellite where allowed), layers, sidebar pages, place cards. Exposes window.APP for pages.js.
 (() => {
-const VERSION = { n: 'v6', date: 'Wed 2026-12-02 12:48' };
+const VERSION = { n: 'v7.1', date: 'Wed 2026-12-02 13:25' };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const AR = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿ⴰ-⵿]+/g;
@@ -111,10 +111,14 @@ let ptrs = new Map(), pinch = null, moved = 0, vel = [0, 0], lastT = 0, lastTap 
 cv.addEventListener('contextmenu', e => e.preventDefault());
 // Mac trackpad: two-finger scroll pans, pinch (ctrlKey) zooms. A notched mouse wheel still zooms. Gestures stay classified for 450 ms so one odd event can't flip them.
 let wheelKind = null, wheelT = 0;
+// mouse wheel vs trackpad: a Mac mouse reports multiples of 4.000244140625 (Chrome, Firefox, Safari), Windows mice 100 or 120, line mode on Firefox; trackpads report small, uneven steps and sideways movement
+const wheelKindOf = e => { if (e.ctrlKey) return 'pinch'; if (st.ui.wheel === 'zoom') return 'mouse'; const now = performance.now(), dy = e.deltaY, r4 = Math.abs(dy / 4.000244140625);
+  const mouseish = e.deltaX === 0 && (e.deltaMode !== 0 || (dy !== 0 && Math.abs(r4 - Math.round(r4)) < 1e-4) || (e.wheelDeltaY && Math.abs(e.wheelDeltaY) % 120 === 0) || (Number.isInteger(dy) && Math.abs(dy) >= 50));
+  if (now - wheelT > 450 || !wheelKind) wheelKind = mouseish ? 'mouse' : 'pad'; wheelT = now; return wheelKind; };
 cv.addEventListener('wheel', e => { e.preventDefault(); anim = null; const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1, dy = e.deltaY * unit, now = performance.now();
-  if (!e.ctrlKey) { if (now - wheelT > 450 || !wheelKind) wheelKind = (e.deltaMode !== 0 || (e.wheelDeltaY && Math.abs(e.wheelDeltaY) % 120 === 0 && e.deltaX === 0 && Math.abs(e.deltaY) >= 4)) ? 'mouse' : 'pad'; wheelT = now;
-    if (wheelKind === 'pad') { setRaw({ k: raw.k, x: raw.x - e.deltaX * unit, y: raw.y - dy }); settle(160); return; } }
-  let f = Math.exp(-Math.max(-160, Math.min(160, dy)) * (e.ctrlKey ? .012 : .0024)); const k = Math.max(kMin() * .55, Math.min(KMAX * 1.8, raw.k * f)); f = k / raw.k; /* cap overshoot: an unbounded target caused the zoom jump */ setRaw({ k, x: e.clientX - (e.clientX - raw.x) * f, y: e.clientY - (e.clientY - raw.y) * f }, e.clientX, e.clientY); settle(180); }, { passive: false });
+  const mouseZ = !e.ctrlKey && wheelKindOf(e) === 'mouse', dz = mouseZ ? Math.sign(dy) * Math.max(60, Math.abs(dy)) : dy;
+  if (!e.ctrlKey && !mouseZ) { { setRaw({ k: raw.k, x: raw.x - e.deltaX * unit, y: raw.y - dy }); settle(160); return; } }
+  let f = Math.exp(-Math.max(-160, Math.min(160, dz)) * (e.ctrlKey ? .012 : .0024)); const k = Math.max(kMin() * .55, Math.min(KMAX * 1.8, raw.k * f)); f = k / raw.k; /* cap overshoot: an unbounded target caused the zoom jump */ setRaw({ k, x: e.clientX - (e.clientX - raw.x) * f, y: e.clientY - (e.clientY - raw.y) * f }, e.clientX, e.clientY); settle(180); }, { passive: false });
 cv.addEventListener('pointerdown', e => { if (e.button === 1) return; cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button }); moved = 0; anim = null; vel = [0, 0]; lastT = performance.now(); cv.classList.add('drag'); raw = { ...view }; clearTimeout(springT);
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: raw.k, wx: (mx - raw.x) / raw.k, wy: (my - raw.y) / raw.k }; } });
 cv.addEventListener('pointermove', e => {
@@ -663,39 +667,70 @@ addEventListener('resize', () => { applyBody(); if (MOBILE()) { sheetTo(sheetSta
 const R5 = v => Math.round(v * 1e5) / 1e5;
 const ll5 = (x, y) => { const [a, b] = unproj(x, y); return [R5(a), R5(b)]; };
 const zOfK = k => Math.log2(2 * Math.PI * D.proj.scale * k / 512), kOfZ = z => Math.pow(2, z) * 512 / (2 * Math.PI * D.proj.scale);
+const zK = k => Math.max(0, zOfK(k) - .25); // pitched views read a little "further out" than the flat map
 const dRings = d => d.split(/(?=M)/).map(s => s.replace(/^M/, '').replace(/Z\s*$/i, '').split(/L|Z/i).map(p => { const [x, y] = p.split(',').map(Number); return [x, y]; }).filter(p => isFinite(p[0]) && isFinite(p[1])).map(p => ll5(p[0], p[1]))).filter(r => r.length > 2).map(r => { r.push(r[0]); return r; });
 const binLines = (B, m) => { const out = []; if (!B || !m || !m[1]) return out; const { co, start, len } = B; for (let i = m[0]; i < m[0] + m[1]; i++) { let o = start[i] * 2; const l = []; for (let q = 0; q < len[i]; q++, o += 2) l.push(ll5(co[o], co[o + 1])); if (l.length > 1) out.push(l); } return out; };
 const geoLL = g => g.map(p => ll5(p[0], p[1]));
 const FC = f => ({ type: 'FeatureCollection', features: f });
 const ML = (c, props = {}) => ({ type: 'Feature', properties: props, geometry: { type: 'MultiLineString', coordinates: c } });
 const PTF = (x, y, props) => ({ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: ll5(x, y) } });
-const m3W = (w, glow) => ['interpolate', ['exponential', 1.6], ['zoom'], 5, w * .55, 9, w * 1.1, 13, w * 2.2, 17, w * 5];
-const FONT = ['DIN Pro Medium', 'Arial Unicode MS Regular'], FONTB = ['DIN Pro Bold', 'Arial Unicode MS Bold'];
+const m3W = w => ['interpolate', ['exponential', 1.6], ['zoom'], 5, w * .55, 9, w * 1.1, 13, w * 2.2, 17, w * 5];
+const FONT = ['DIN Pro Medium', 'Arial Unicode MS Regular'], FONTB = ['DIN Pro Bold', 'Arial Unicode MS Bold'], FONTI = ['DIN Pro Italic', 'Arial Unicode MS Regular'];
+const HALO = { 'text-halo-color': 'rgba(0,0,0,.88)', 'text-halo-width': 1.5 };
 let mbLibP = null;
 const mbLib = () => mbLibP || (mbLibP = new Promise((ok, no) => { if (window.mapboxgl) return ok();
   const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = `https://api.mapbox.com/mapbox-gl-js/${MBVER}/mapbox-gl.css`; document.head.appendChild(css);
   const sc = document.createElement('script'); sc.src = `https://api.mapbox.com/mapbox-gl-js/${MBVER}/mapbox-gl.js`; sc.onload = () => ok(); sc.onerror = () => { mbLibP = null; no(new Error('lib')); }; document.head.appendChild(sc); }));
 const M3EX = [1, 1.5, 2, 3];
-function m3Static() { // sources that never change: country mask, outline, regions
-  const ma = dRings(LN.base.country);
-  M3.addSource('m3mask', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-40, 5], [30, 5], [30, 50], [-40, 50], [-40, 5]], ...ma.map(r => r.slice().reverse())] } } });
-  M3.addSource('m3ctry', { type: 'geojson', data: ML(ma) });
-  M3.addSource('m3reg', { type: 'geojson', data: FC(P2.regions.map(r => ML(dRings(r.d), { iso: r.iso }))) });
+const uniq = a => [...new Set(a)];
+// round emoji badges (same look as the flat map), drawn on demand as map icons: id = b|colour|emoji|square
+function m3Icon(id) { const [, col, e, sq] = id.split('|'), R = 11, P = 2, S = (R + 3) * 2 * P, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.scale(P, P); const m = S / P / 2;
+  g.beginPath(); if (sq === '1') { const s = R * .95; g.roundRect ? g.roundRect(m - s, m - s, 2 * s, 2 * s, 5) : g.rect(m - s, m - s, 2 * s, 2 * s); } else g.arc(m, m, R, 0, 7);
+  g.fillStyle = 'rgba(20,20,22,.82)'; g.fill(); g.lineWidth = 1.7; g.strokeStyle = col; g.stroke();
+  g.font = `${Math.round(R * 1.1)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(e, m, m + 1);
+  return { img: g.getImageData(0, 0, S, S), pr: P }; }
+const icon = (col, e, sq) => `b|${col}|${e}|${sq ? 1 : 0}`;
+// flat-map image layers, placed on the same Mercator rectangle the canvas uses (0,0 → 1000,1150)
+const m3Corners = () => [ll5(0, 0), ll5(1000, 0), ll5(1000, 1150), ll5(0, 1150)];
+function m3ElevURL() { if (!IMG.elev) return null; const c = document.createElement('canvas'); c.width = IMG.elev.width; c.height = IMG.elev.height; const g = c.getContext('2d'); g.scale(c.width / 1000, c.height / 1150); g.clip(P2.country); g.drawImage(IMG.elev, 0, 0, 1000, 1150); return c.toDataURL('image/png'); }
+const absURL = u => new URL(u, location.href).href;
+// buckets: one layer per "appears from this zoom" value, since Mapbox can't take a per-feature minzoom
+const BK = (arr, f) => uniq(arr.map(f)).sort((a, b) => a - b);
+function m3Static() {
+  const ma = dRings(LN.base.country), S = (id, data) => M3.addSource(id, { type: 'geojson', data: data || FC([]) }), L = o => M3.addLayer(o);
   M3.addSource('m3ms', { type: 'vector', url: 'mapbox://mapbox.mapbox-streets-v8' });
-  for (const id of ['m3roads', 'm3svc', 'm3ov', 'm3sel', 'm3cities', 'm3pois', 'm3sta', 'm3selp', 'm3ovp']) M3.addSource(id, { type: 'geojson', data: FC([]) });
-  const L = o => M3.addLayer(o);
+  S('m3land', { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: ma } });
+  S('m3mask', { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-40, 5], [30, 5], [30, 50], [-40, 50], [-40, 5]], ...ma.map(r => r.slice().reverse())] } });
+  S('m3ws', { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: dRings(MASK.ws) } });
+  S('m3ctry', ML(ma)); S('m3reg', FC(P2.regions.map(r => ML(dRings(r.d), { iso: r.iso }))));
+  M3.addSource('m3roads', { type: 'geojson', data: FC([]), tolerance: .6 });
+  for (const id of ['m3svc', 'm3city', 'm3ov', 'm3ovp', 'm3sel', 'm3out', 'm3selp', 'm3cities', 'm3pois', 'm3pt', 'm3place', 'm3sta', 'm3air', 'm3shield', 'm3street', 'm3reglab', 'm3geo']) S(id);
+  const C4 = m3Corners();
+  for (const [id, url] of [['density', 'density.png'], ['geo', 'landcover.png'], ['relief', 'hillshade.png']]) M3.addSource('im-' + id, { type: 'image', url: absURL(url), coordinates: C4 });
+  // --- area layers (under everything else)
+  L({ id: 'm3-land', type: 'fill', source: 'm3land', paint: { 'fill-color': '#111113' } });
+  L({ id: 'm3-elev', type: 'background', layout: { visibility: 'none' }, paint: { 'background-opacity': 0 } }); // placeholder so elevation slots in at the right depth
+  L({ id: 'm3-im-relief', type: 'raster', source: 'im-relief', paint: { 'raster-opacity': 0, 'raster-fade-duration': 0 } });
+  L({ id: 'm3-im-geo', type: 'raster', source: 'im-geo', paint: { 'raster-opacity': 0, 'raster-fade-duration': 0 } });
+  L({ id: 'm3-dens-wash', type: 'fill', source: 'm3land', paint: { 'fill-color': '#000', 'fill-opacity': .35 } });
+  L({ id: 'm3-im-density', type: 'raster', source: 'im-density', paint: { 'raster-opacity': .85, 'raster-fade-duration': 0 } });
   L({ id: 'm3-mask', type: 'fill', source: 'm3mask', paint: { 'fill-color': '#06080c', 'fill-opacity': .5 } });
+  L({ id: 'm3-ws', type: 'fill', source: 'm3ws', paint: { 'fill-color': 'rgba(6,8,12,.7)' } });
   L({ id: 'm3-reg', type: 'line', source: 'm3reg', paint: { 'line-color': 'rgba(255,255,255,.45)', 'line-width': 1.1, 'line-dasharray': [3, 2] } });
   L({ id: 'm3-ctry', type: 'line', source: 'm3ctry', paint: { 'line-color': 'rgba(255,255,255,.8)', 'line-width': 1.6 } });
-  L({ id: 'm3-river', type: 'line', source: 'm3roads', filter: ['==', ['get', 'c'], 'river'], minzoom: 6.5, paint: { 'line-color': 'rgba(64,140,255,.75)', 'line-width': m3W(1) } });
-  // city streets + medina lanes from Mapbox Streets (too many to ship ourselves)
-  L({ id: 'm3-minor', type: 'line', source: 'm3ms', 'source-layer': 'road', minzoom: 13, filter: ['match', ['get', 'class'], ['street', 'street_limited', 'service'], true, false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#c9c4bb', 'line-opacity': .75, 'line-width': m3W(.9) } });
-  L({ id: 'm3-walk', type: 'line', source: 'm3ms', 'source-layer': 'road', minzoom: 14.5, filter: ['match', ['get', 'class'], ['path', 'pedestrian'], true, false], paint: { 'line-color': '#e8e4dc', 'line-opacity': .8, 'line-width': m3W(.7), 'line-dasharray': [1, 1.6] } });
+  // --- lines
+  L({ id: 'm3-river', type: 'line', source: 'm3roads', filter: ['==', ['get', 'c'], 'river'], minzoom: zK(1.4), paint: { 'line-color': 'rgba(64,140,255,.75)', 'line-width': m3W(1) } });
+  const MS = (id, cls, c, w, mz, dash) => L({ id, type: 'line', source: 'm3ms', 'source-layer': 'road', minzoom: mz, filter: ['match', ['get', 'class'], cls, true, false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c, 'line-opacity': .85, 'line-width': m3W(w), ...(dash ? { 'line-dasharray': dash } : {}) } });
+  MS('m3-r-minor', ['street', 'street_limited', 'service'], '#c9c4bb', .9, zK(13));
+  MS('m3-r-unpaved_minor', ['track'], '#a07a52', .9, zK(13), [3 / .9, 2 / .9]);
+  MS('m3-r-walk', ['path', 'pedestrian'], '#e8e4dc', .8, zK(32), [1, 2.2]);
   for (let i = ROADS.length - 1; i >= 0; i--) { const [key, , c, w, mk, dash] = ROADS[i]; if (key === 'minor' || key === 'walk' || key === 'unpaved_minor') continue;
-    const o = { id: 'm3-r-' + key, type: 'line', source: 'm3roads', filter: ['==', ['get', 'c'], key], minzoom: mk > 0 ? Math.max(0, zOfK(mk) - .4) : 0, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c, 'line-width': m3W(w) } };
+    const o = { id: 'm3-r-' + key, type: 'line', source: 'm3roads', filter: ['==', ['get', 'c'], key], minzoom: mk > 0 ? zK(mk) : 0, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c, 'line-width': m3W(w) } };
     if (dash) o.paint['line-dasharray'] = dash.map(d => d / w); L(o); }
   L({ id: 'm3-rail', type: 'line', source: 'm3roads', filter: ['match', ['get', 'c'], ['rail', 'rail_hs'], true, false], paint: { 'line-color': 'rgba(229,229,234,.55)', 'line-width': m3W(1) } });
   L({ id: 'm3-railc', type: 'line', source: 'm3roads', filter: ['==', ['get', 'c'], 'rail_construction'], paint: { 'line-color': C.cyan, 'line-width': m3W(1.4), 'line-dasharray': [4, 3] } });
+  L({ id: 'm3-citybus', type: 'line', source: 'm3city', filter: ['==', ['get', 'k'], 'bus'], minzoom: zK(12), paint: { 'line-color': ['get', 'col'], 'line-opacity': .65, 'line-width': m3W(1.3) } });
+  L({ id: 'm3-tram', type: 'line', source: 'm3city', filter: ['==', ['get', 'k'], 'tram'], minzoom: zK(6), paint: { 'line-color': ['get', 'col'], 'line-opacity': .95, 'line-width': m3W(3) } });
   L({ id: 'm3-svc-glow', type: 'line', source: 'm3svc', filter: ['==', ['get', 'glow'], 1], paint: { 'line-color': ['get', 'col'], 'line-opacity': .25, 'line-width': ['+', 5, ['*', ['get', 'w'], 1.4]], 'line-blur': 3 } });
   L({ id: 'm3-svc', type: 'line', source: 'm3svc', filter: ['!=', ['get', 'dash'], 1], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'col'], 'line-opacity': ['get', 'a'], 'line-width': ['interpolate', ['linear'], ['zoom'], 5, ['*', ['get', 'w'], .7], 12, ['*', ['get', 'w'], 1.6]] } });
   L({ id: 'm3-svc-d', type: 'line', source: 'm3svc', filter: ['==', ['get', 'dash'], 1], paint: { 'line-color': ['get', 'col'], 'line-opacity': ['get', 'a'], 'line-width': ['get', 'w'], 'line-dasharray': [1.2, 2.4] } });
@@ -704,58 +739,112 @@ function m3Static() { // sources that never change: country mask, outline, regio
   L({ id: 'm3-ov-d', type: 'line', source: 'm3ov', filter: ['==', ['get', 'dash'], 1], paint: { 'line-color': ['get', 'col'], 'line-opacity': ['get', 'a'], 'line-width': ['get', 'w'], 'line-dasharray': [2, 1.6] } });
   L({ id: 'm3-selreg-f', type: 'fill', source: 'm3sel', paint: { 'fill-color': 'rgba(100,210,255,.14)' } });
   L({ id: 'm3-selreg', type: 'line', source: 'm3sel', paint: { 'line-color': 'rgba(100,210,255,.95)', 'line-width': 2.4 } });
-  L({ id: 'm3-sta', type: 'circle', source: 'm3sta', minzoom: 7.2, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 3, 12, 6], 'circle-color': '#fff', 'circle-stroke-color': C.cyan, 'circle-stroke-width': 2, 'circle-pitch-alignment': 'map', 'circle-pitch-scale': 'viewport' } });
-  L({ id: 'm3-sta-l', type: 'symbol', source: 'm3sta', minzoom: 10, layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 11, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true }, paint: { 'text-color': '#bfefff', 'text-halo-color': 'rgba(0,0,0,.85)', 'text-halo-width': 1.4 } });
-  L({ id: 'm3-poi', type: 'circle', source: 'm3pois', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 4, 12, 7.5], 'circle-color': ['get', 'col'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5, 'circle-pitch-alignment': 'viewport', 'circle-pitch-scale': 'viewport' } });
-  L({ id: 'm3-poi-l', type: 'symbol', source: 'm3pois', minzoom: 8.5, layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 11.5, 'text-offset': [0, 1], 'text-anchor': 'top', 'text-max-width': 9, 'text-optional': true, 'symbol-sort-key': ['get', 'r'] }, paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(0,0,0,.85)', 'text-halo-width': 1.4 } });
-  L({ id: 'm3-city', type: 'circle', source: 'm3cities', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, ['-', 6, ['get', 'tier']], 12, ['-', 10, ['get', 'tier']]], 'circle-color': '#fff', 'circle-stroke-color': 'rgba(0,0,0,.55)', 'circle-stroke-width': 1.5, 'circle-pitch-alignment': 'viewport', 'circle-pitch-scale': 'viewport' } });
-  L({ id: 'm3-city-l', type: 'symbol', source: 'm3cities', layout: { 'text-field': ['get', 'n'], 'text-font': FONTB, 'text-size': ['interpolate', ['linear'], ['zoom'], 5, ['-', 15, ['*', ['get', 'tier'], 1.2]], 12, ['-', 19, ['get', 'tier']]], 'text-offset': [0, .8], 'text-anchor': 'top', 'symbol-sort-key': ['get', 'r'] }, paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(0,0,0,.9)', 'text-halo-width': 1.6 } });
-  L({ id: 'm3-ovp', type: 'circle', source: 'm3ovp', paint: { 'circle-radius': 10, 'circle-color': ['get', 'col'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2, 'circle-pitch-alignment': 'viewport', 'circle-pitch-scale': 'viewport' } });
-  L({ id: 'm3-ovp-l', type: 'symbol', source: 'm3ovp', layout: { 'text-field': ['get', 'lab'], 'text-font': FONTB, 'text-size': 12, 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#000' } });
-  L({ id: 'm3-selp', type: 'circle', source: 'm3selp', paint: { 'circle-radius': 13, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': C.cyan, 'circle-stroke-width': 3, 'circle-pitch-alignment': 'viewport', 'circle-pitch-scale': 'viewport' } });
+  L({ id: 'm3-out-f', type: 'fill', source: 'm3out', paint: { 'fill-color': 'rgba(100,210,255,.25)' } });
+  L({ id: 'm3-out', type: 'line', source: 'm3out', paint: { 'line-color': C.cyan, 'line-width': 2.8 } });
+  // --- labels and markers (later layers sit on top and win label collisions)
+  const T = (o, paint = {}) => L({ type: 'symbol', ...o, paint: { 'text-color': '#fff', ...HALO, ...paint } });
+  T({ id: 'm3-geo', source: 'm3geo', maxzoom: zK(9), layout: { 'text-field': ['get', 'n'], 'text-font': FONTI, 'text-size': ['interpolate', ['linear'], ['zoom'], 5, 11.5, 8.5, 14], 'text-letter-spacing': .04, 'text-max-width': 8 } }, { 'text-color': ['get', 'col'], 'text-halo-width': 1.2 });
+  T({ id: 'm3-wslab', source: 'm3geo', filter: ['==', ['get', 'ws'], 1], maxzoom: zK(6), layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 11.5 } }, { 'text-color': 'rgba(235,235,245,.4)' });
+  for (const z of [40, 60, 90]) T({ id: 'm3-street-' + z, source: 'm3street', filter: ['==', ['get', 'mk'], z], minzoom: zK(z), layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 10.5, 'text-rotate': ['get', 'a'], 'text-rotation-alignment': 'map', 'text-pitch-alignment': 'map', 'text-max-angle': 90 } }, { 'text-color': 'rgba(235,235,245,.8)' });
+  for (const [Lt, [bg, fg]] of Object.entries(SHC)) T({ id: 'm3-sh-' + Lt, source: 'm3shield', filter: ['==', ['get', 'L'], Lt], minzoom: zK(SHK[Lt]), layout: { 'text-field': ['get', 'n'], 'text-font': FONTB, 'text-size': 10, 'text-padding': 40, 'symbol-sort-key': ['get', 'r'] } }, { 'text-color': fg, 'text-halo-color': bg, 'text-halo-width': 3.5, 'text-halo-blur': 0 });
+  for (const mk of BK(Object.values({ city: 4, town: 5, village: 9, suburb: 12, hamlet: 22, neighbourhood: 22, quarter: 20, locality: 26, x: 30 }), v => v)) T({ id: 'm3-place-' + mk, source: 'm3place', filter: ['==', ['get', 'mk'], mk], minzoom: zK(mk), layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': ['get', 'fs'], 'text-max-width': 8 } }, { 'text-color': 'rgba(235,235,245,.78)' });
+  for (const mk of BK(Object.values(OSMK), v => v[2])) { L({ id: 'm3-pt-' + mk, type: 'symbol', source: 'm3pt', filter: ['==', ['get', 'mk'], mk], minzoom: zK(mk), layout: { 'icon-image': ['get', 'ic'], 'icon-size': ['interpolate', ['linear'], ['zoom'], zK(mk), .82, zK(mk * 3), 1], 'icon-allow-overlap': true, 'symbol-sort-key': ['get', 'r'] } });
+    T({ id: 'm3-ptl-' + mk, source: 'm3pt', filter: ['all', ['==', ['get', 'mk'], mk], ['!=', ['get', 'n'], '']], minzoom: zK(mk * 1.8), layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 11, 'text-anchor': 'left', 'text-offset': [1.3, 0], 'text-optional': true, 'text-max-width': 9 } }, { 'text-color': ['get', 'col'] }); }
+  L({ id: 'm3-air', type: 'symbol', source: 'm3air', layout: { 'icon-image': ['get', 'ic'], 'icon-allow-overlap': true, 'text-field': ['get', 'n'], 'text-font': FONTB, 'text-size': 11, 'text-anchor': 'left', 'text-offset': [1.3, 0], 'text-optional': true }, paint: { 'text-color': '#e5e5ea', ...HALO } });
+  L({ id: 'm3-sta', type: 'symbol', source: 'm3sta', minzoom: zK(2.2), layout: { 'icon-image': ['get', 'ic'], 'icon-size': ['interpolate', ['linear'], ['zoom'], zK(2.2), .55, zK(5), .9], 'icon-allow-overlap': true } });
+  T({ id: 'm3-sta-l', source: 'm3sta', minzoom: zK(5), layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 11, 'text-anchor': 'left', 'text-offset': [1.2, 0], 'text-optional': true } }, { 'text-color': '#d8c8ff' });
+  for (const mk of [0, 4.5, 11]) L({ id: 'm3-poi-' + mk, type: 'symbol', source: 'm3pois', filter: ['==', ['get', 'mk'], mk], minzoom: mk ? zK(mk) : 0, layout: { 'icon-image': ['get', 'ic'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, .85, 10, 1.05], 'icon-allow-overlap': true, 'symbol-sort-key': ['get', 'r'] } });
+  for (const lk of [3.2, 16]) T({ id: 'm3-poil-' + lk, source: 'm3pois', filter: ['==', ['get', 'lk'], lk], minzoom: zK(lk), layout: { 'text-field': ['get', 'n'], 'text-font': FONTB, 'text-size': 12, 'text-anchor': 'left', 'text-offset': [1.35, 0], 'text-optional': true, 'text-max-width': 10, 'symbol-sort-key': ['get', 'r'] } }, { 'text-color': ['get', 'col'] });
+  for (const mk of uniq([2, ...Object.values(TIERK)])) L({ id: 'm3-city-' + mk, type: 'circle', source: 'm3cities', filter: ['==', ['get', 'mk'], mk], minzoom: mk ? zK(mk) : 0, paint: { 'circle-radius': ['get', 'rad'], 'circle-color': ['get', 'col'], 'circle-stroke-color': ['case', ['==', ['get', 'cap'], 1], '#fff', '#000'], 'circle-stroke-width': ['case', ['==', ['get', 'cap'], 1], 3, 1.6], 'circle-pitch-alignment': 'viewport', 'circle-pitch-scale': 'viewport' } });
+  for (const lk of [0, 1.7, 5, 6.5]) T({ id: 'm3-cityl-' + lk, source: 'm3cities', filter: ['==', ['get', 'lk'], lk], minzoom: lk ? zK(lk) : 0, layout: { 'text-field': ['get', 'n'], 'text-font': ['step', ['get', 'tier'], ['literal', FONTB], 3, ['literal', FONT]], 'text-size': ['get', 'fs'], 'text-anchor': 'left', 'text-offset': [.85, 0], 'symbol-sort-key': ['get', 'tier'] } });
+  T({ id: 'm3-reglab', source: 'm3reglab', maxzoom: zK(4.5) + .3, layout: { 'text-field': ['get', 'n'], 'text-font': FONTB, 'text-size': 10.5, 'text-letter-spacing': .1, 'text-max-width': 9, 'text-allow-overlap': false } }, { 'text-color': ['case', ['==', ['get', 'on'], 1], '#64d2ff', 'rgba(255,255,255,.72)'] });
+  L({ id: 'm3-ovp', type: 'circle', source: 'm3ovp', paint: { 'circle-radius': 10, 'circle-color': ['get', 'col'], 'circle-stroke-color': '#000', 'circle-stroke-width': 2, 'circle-pitch-alignment': 'viewport', 'circle-pitch-scale': 'viewport' } });
+  L({ id: 'm3-ovp-l', type: 'symbol', source: 'm3ovp', layout: { 'text-field': ['get', 'lab'], 'text-font': FONTB, 'text-size': 11, 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#000' } });
+  L({ id: 'm3-selp', type: 'circle', source: 'm3selp', paint: { 'circle-radius': 15, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.6, 'circle-pitch-alignment': 'viewport', 'circle-pitch-scale': 'viewport' } });
+  T({ id: 'm3-selp-l', source: 'm3selp', layout: { 'text-field': ['get', 'n'], 'text-font': FONTB, 'text-size': 13, 'text-anchor': 'left', 'text-offset': [1.6, 0], 'text-allow-overlap': true } });
 }
-function m3Data() { // rebuild sources whose contents depend on toggles / selection / overlays
-  if (!M3 || !m3Ready) return; const s = M3.getSource.bind(M3), B = L1 || L0, meta = L1 ? LN.L1 : LN.L0;
-  const sig = JSON.stringify([st.master, st.roads, st.svc, st.base, st.cats, !!L1, sel && (sel.t + (sel.o.name || sel.o.n || sel.o.i)), selRegion && selRegion.iso, Object.keys(overlays).map(k => k + overlays[k].map(o => [o.geo ? o.geo.length : 0, o.c, o.w, o.alpha, o.pts && o.pts.map(String).join('/')].join(':')).join())]);
-  if (sig === m3Sig) return; const roadsChanged = !m3Sig || m3L1 !== !!L1; m3Sig = sig;
-  if (roadsChanged) { m3L1 = !!L1; const f = []; for (const key of ['river', 'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unpaved', 'track', 'rail', 'rail_hs', 'rail_construction']) if (meta[key]) f.push(ML(binLines(B, meta[key]), { c: key })); s('m3roads').setData(FC(f)); }
+// layers that can be tapped, and what each tap opens
+let m3HitL = null; const M3HIT = () => m3HitL || (m3HitL = M3.getStyle().layers.map(l => l.id).filter(id => /^m3-(city-|cityl-|poi-|poil-|pt-|ptl-|sta|air|reglab)/.test(id)));
+const m3Hit = q => q.t === 'c' ? { t: 'c', o: D.cities[q.i] } : q.t === 'p' ? { t: 'p', o: D.pois[q.i] } : q.t === 'o' ? PT && { t: 'o', o: PT.pts[q.i] } : q.t === 'a' ? { t: 'a', o: D.airports[q.i] } : q.t === 's' ? { t: 's', o: TR.stations[q.k] } : q.t === 'g' ? { t: 'g', o: P2.regions[q.i] } : null;
+let m3ElevOn = false;
+function m3Images() { // flat-map image layers with the same strengths the canvas uses
+  const sat = st.type === 'sat', op = (id, v) => M3.getLayer(id) && M3.setPaintProperty(id, 'raster-opacity', v), vis = (id, on) => M3.getLayer(id) && M3.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+  if (M3.getLayer('satellite')) vis('satellite', sat); vis('m3-land', !sat);
+  op('m3-im-relief', st.base.relief ? ['interpolate', ['linear'], ['zoom'], zOfK(5), sat ? .16 : .75, zOfK(11), 0] : 0);
+  op('m3-im-geo', st.base.geo ? ['interpolate', ['linear'], ['zoom'], zOfK(14), sat ? .42 : .8, zOfK(54), (sat ? .42 : .8) * .35] : 0);
+  vis('m3-im-density', st.base.density); vis('m3-dens-wash', st.base.density && sat); op('m3-im-density', sat ? .85 : .9);
+  if (st.base.elev && !IMG.elev) buildElev();
+  if (st.base.elev && IMG.elev && !m3ElevOn) { const u = m3ElevURL(); if (u) { M3.addSource('im-elev', { type: 'image', url: u, coordinates: m3Corners() }); M3.addLayer({ id: 'm3-im-elev', type: 'raster', source: 'im-elev', paint: { 'raster-opacity': 0, 'raster-fade-duration': 0 } }, 'm3-elev'); m3ElevOn = true; } }
+  if (m3ElevOn) op('m3-im-elev', st.base.elev ? (sat ? .55 : .9) : 0); }
+function m3Data() { // rebuild what depends on toggles / selection / overlays
+  if (!M3 || !m3Ready) return; const s = id => M3.getSource(id), B = L1 || L0, meta = L1 ? LN.L1 : LN.L0;
+  const sig = JSON.stringify([st.type, st.color, st.master, st.roads, st.svc, st.base, st.cats, st.osm, st.tiers, st.labels, !!L1, !!PT, !!RL, !!IMG.elev, sel && (sel.t + (sel.o.name || sel.o.n || (sel.o[3] && sel.o[3].n) || sel.o.i || sel.o.code)), selRegion && selRegion.iso, selOutline && selOutline.i, Object.keys(overlays).map(k => k + overlays[k].map(o => [o.geo ? o.geo.length : 0, o.c, o.w, o.alpha, o.pts && o.pts.map(String).join('/')].join(':')).join())]);
+  if (sig === m3Sig) return; const roadsChanged = !m3Sig || m3L1 !== !!L1; m3Sig = sig; m3Images();
+  if (roadsChanged) { m3L1 = !!L1; const f = []; for (const key of ['river', 'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unpaved', 'track', 'rail', 'rail_hs', 'rail_construction']) if (meta[key]) f.push(ML(binLines(B, meta[key]), { c: key })); s('m3roads').setData(FC(f));
+    if (L1) { const cf = [], { col } = L1, colOf = i => { let cs = LN.cols[col[i]] || ''; if (!/^#?[0-9a-f]{3,6}$/i.test(cs) && !/^[a-z]+$/i.test(cs)) return null; return cs[0] === '#' || /^[a-z]+$/i.test(cs) ? cs : '#' + cs; };
+      for (const [kk, def] of [['bus', C.green], ['tram', C.purple]]) { const m = LN.L1[kk]; if (!m) continue; for (let i = m[0]; i < m[0] + m[1]; i++) { const l = binLines(L1, [i, 1]); if (l.length) cf.push(ML(l, { k: kk, col: colOf(i) || def })); } } s('m3city').setData(FC(cf)); } }
   const vis = (id, on) => { if (M3.getLayer(id)) M3.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };
   for (const [key] of ROADS) vis('m3-r-' + key, st.master.roads && st.roads[key]);
-  vis('m3-minor', st.master.roads && st.roads.minor); vis('m3-walk', st.master.roads && st.roads.walk);
   vis('m3-river', st.base.rivers); vis('m3-reg', st.base.regions); vis('m3-rail', st.master.svc && st.svc.railbase); vis('m3-railc', st.master.svc && st.svc.railbase);
+  vis('m3-tram', st.master.svc && st.svc.tram); vis('m3-citybus', st.master.svc && st.svc.citybus); vis('m3-geo', st.base.georg);
   const sv = [];
   if (TR && st.master.svc) { if (st.svc.taxi) for (const t of TR.taxis) sv.push(ML([geoLL(t.geo)], { col: C.yellow, w: 1.6, a: .85, dash: 1 }));
     if (st.svc.bus) for (const b of TR.buses) sv.push(ML([geoLL(b.geo)], { col: C.green, w: freqW(b.perDay) * .9, a: .6 }));
-    for (const t of TR.trains) { const hs = t.kind === 'hs'; if (hs ? !st.svc.boraq : !st.svc.intercity) continue; sv.push(ML([geoLL(t.geo)], { col: hs ? C.cyan : '#d8c8ff', w: hs ? 4 : freqW(t.perDay), a: hs ? 1 : .9, glow: hs ? 1 : 0 })); }
-    if (st.svc.tram && L1 && LN.L1.tram) sv.push(ML(binLines(L1, LN.L1.tram), { col: C.purple, w: 3, a: .95 })); }
+    for (const t of TR.trains) { const hs = t.kind === 'hs'; if (hs ? !st.svc.boraq : !st.svc.intercity) continue; sv.push(ML([geoLL(t.geo)], { col: hs ? C.cyan : '#d8c8ff', w: hs ? 4 : freqW(t.perDay), a: hs ? 1 : .9, glow: hs ? 1 : 0 })); } }
   s('m3svc').setData(FC(sv));
   const ov = []; for (const n in overlays) for (const o of overlays[n]) if (o.geo && o.geo.length > 1) ov.push(ML([geoLL(o.geo)], { col: o.c, w: o.w || 4, a: o.alpha ?? 1, dash: o.dash ? 1 : 0 })); s('m3ov').setData(FC(ov));
   const op = []; for (const n in overlays) for (const o of overlays[n]) if (o.pts) o.pts.forEach((q, i) => { if (q && isFinite(q[0])) op.push(PTF(q[0], q[1], { col: o.c || '#fff', lab: o.lab ? String(o.lab[i] ?? '') : String(i + 1) })); }); s('m3ovp').setData(FC(op));
   s('m3sel').setData(selRegion ? { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: dRings(selRegion.d) } } : FC([]));
-  s('m3cities').setData(FC(D.cities.map(c => PTF(c.x, c.y, { t: 'c', i: c.i, n: c.name, tier: Math.min(4, c.tier || 4), r: c.rank || 99 }))));
-  s('m3pois').setData(FC(st.master.cats ? D.pois.filter(p => st.cats[p.cat]).map(p => PTF(p.x, p.y, { t: 'p', i: p.i, n: p.name, col: (CATS[p.cat] || [0, C.orange])[1], r: p.onRoute === 'Yes' ? 0 : 1 })) : []));
-  s('m3sta').setData(FC(TR && st.master.svc && st.svc.intercity ? Object.entries(TR.stations).map(([k, v]) => PTF(v.xy[0], v.xy[1], { t: 's', k, n: v.n })) : []));
-  const so = sel && sel.o, sx = so && (so.x ?? (so.xy && so.xy[0])), sy = so && (so.y ?? (so.xy && so.xy[1]));
-  s('m3selp').setData(sx != null && sel.t !== 'g' ? FC([PTF(sx, sy, {})]) : FC([]));
+  s('m3out').setData(selOutline ? { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: selOutline.p.map(r => { const q = r.map(p => ll5(p[0], p[1])); q.push(q[0]); return q; }) } } : FC([]));
+  // labels + markers
+  s('m3reglab').setData(FC(P2.regions.map((r, i) => PTF(r.lx, r.ly, { t: 'g', i, n: r.name.toUpperCase(), on: selRegion === r ? 1 : 0 }))));
+  const GC = { mtn: 'rgba(220,180,140,.85)', erg: 'rgba(255,200,110,.9)', reg: 'rgba(220,190,150,.7)', oasis: 'rgba(120,230,160,.85)', plain: 'rgba(200,220,150,.65)' };
+  s('m3geo').setData(FC([...GEO_LABELS.map(g => PTF(g.x, g.y, { n: g[0], col: GC[g[3]] || '#ddd' })), PTF(330, 760, { n: 'Western Sahara · not covered', ws: 1, col: 'rgba(235,235,245,.4)' })]));
+  const clsK = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'];
+  s('m3shield').setData(FC(RL && st.master.roads && st.base.shields ? RL.shields.filter(q => st.roads[clsK[q[3]]] && SHC[q[2][0]]).map(q => PTF(q[0], q[1], { n: q[2], L: q[2][0], r: q[3] })) : []));
+  s('m3street').setData(FC(RL && st.master.roads && st.base.streets ? RL.streets.map(q => PTF(q[0], q[1], { n: clean(q[2]), a: q[3], mk: q[4] === 3 ? 90 : q[4] === 2 ? 60 : 40 })) : []));
+  const PLK = { city: 4, town: 5, village: 9, suburb: 12, hamlet: 22, neighbourhood: 22, quarter: 20, locality: 26 }, pl = [], pt = [];
+  if (PT && st.master.osm) PT.pts.forEach((q, i) => { const kind = PT.kinds[q[2]], d = q[3];
+    if (kind === 'place') { if (st.labels && d.n) pl.push(PTF(q[0], q[1], { n: d.n, mk: PLK[d.pl] || 30, fs: d.pl === 'town' ? 12 : 11 })); return; }
+    const cfg = OSMK[kind]; if (!cfg || !st.osm[kind]) return; pt.push(PTF(q[0], q[1], { t: 'o', i, n: d.n || '', mk: cfg[2], col: cfg[1], ic: icon(cfg[1], emo(q, kind)), r: d.n ? 0 : 1 })); });
+  s('m3place').setData(FC(pl)); s('m3pt').setData(FC(pt));
+  s('m3air').setData(FC(st.master.svc && st.svc.air ? D.airports.map((a, i) => [a, i]).filter(([a]) => unproj(...a.xy)[1] >= 27.6667).map(([a, i]) => PTF(a.xy[0], a.xy[1], { t: 'a', i, n: a.code, ic: icon('#e5e5ea', '✈️') })) : []));
+  s('m3sta').setData(FC(TR && st.master.svc && st.svc.intercity ? Object.entries(TR.stations).map(([k, v]) => PTF(v.xy[0], v.xy[1], { t: 's', k, n: v.n, ic: icon('#d8c8ff', '🚆') })) : []));
+  s('m3pois').setData(FC(st.master.cats ? D.pois.filter(p => st.cats[p.cat]).map(p => PTF(p.x, p.y, { t: 'p', i: p.i, n: p.name, col: CATS[p.cat][1], ic: icon(CATS[p.cat][1], CATS[p.cat][2], p.kind === 'museum'), mk: p.kind === 'museum' ? 11 : p.urban ? 4.5 : 0, lk: p.urban ? 16 : 3.2, r: p.onRoute === 'Yes' ? 0 : 1 })) : []));
+  const f = SCH[st.color].f;
+  s('m3cities').setData(FC(st.master.cities ? D.cities.filter(c => st.tiers[c.tier]).map(c => { const t = c.tier, mk = t === 4 && c.dec ? 2 : TIERK[t];
+    return PTF(c.x, c.y, { t: 'c', i: c.i, n: c.name, tier: t, col: f(c), cap: c.capital ? 1 : 0, rad: [0, 8, 6, 4.5, 3.6][t], mk, lk: Math.max([0, 0, 1.7, 5, 6.5][t], 0), fs: [0, 15, 13, 12, 11.5][t] }); }) : []));
+  const so = sel && sel.o, sx = so && (so.x ?? (so.xy ? so.xy[0] : so[0])), sy = so && (so.y ?? (so.xy ? so.xy[1] : so[1]));
+  s('m3selp').setData(sx != null && isFinite(sx) && sel.t !== 'g' && sel.t !== 'f' ? FC([PTF(sx, sy, { n: sel.t === 'c' ? '' : (so.name || so.n || (so[3] && so[3].n) || so.code || '') })]) : FC([]));
 }
-function m3Ctl() { // wheel: pinch = zoom, two-finger = pan, mouse wheel = zoom; middle drag = tilt + rotate
-  const el = M3.getCanvasContainer(); let wk = null, wt = 0;
-  const zoomAt = (dz, pt, dur) => { const z = Math.max(4, Math.min(19, M3.getZoom() + dz)); M3.easeTo({ zoom: z, around: M3.unproject(pt), duration: dur, easing: t => 1 - Math.pow(1 - t, 3) }); };
-  el.addEventListener('wheel', e => { e.preventDefault(); const r = el.getBoundingClientRect(), pt = [e.clientX - r.left, e.clientY - r.top], u = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? H : 1, now = performance.now();
-    if (e.ctrlKey) { zoomAt(-e.deltaY * u * .012, pt, 0); return; }
-    if (now - wt > 450 || !wk) wk = (e.deltaMode !== 0 || (e.wheelDeltaY && Math.abs(e.wheelDeltaY) % 120 === 0 && e.deltaX === 0 && Math.abs(e.deltaY) >= 4)) ? 'mouse' : 'pad'; wt = now;
-    if (wk === 'pad') { M3.panBy([e.deltaX * u, e.deltaY * u], { duration: 0 }); return; }
-    zoomAt(-e.deltaY * u * .0042, pt, 160); }, { passive: false });
-  el.addEventListener('mousedown', e => { if (e.button !== 1) return; e.preventDefault(); e.stopPropagation(); const b0 = M3.getBearing(), p0 = M3.getPitch(), x0 = e.clientX, y0 = e.clientY; el.style.cursor = 'move';
-    const mv = ev => M3.jumpTo({ bearing: b0 - (ev.clientX - x0) * .35, pitch: Math.max(0, Math.min(85, p0 - (ev.clientY - y0) * .3)) });
-    const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); el.style.cursor = ''; }; addEventListener('mousemove', mv); addEventListener('mouseup', up); }, true);
-  el.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
-  M3.on('click', e => { const p = e.point, f = M3.queryRenderedFeatures([[p.x - 9, p.y - 9], [p.x + 9, p.y + 9]], { layers: ['m3-city', 'm3-city-l', 'm3-poi', 'm3-poi-l', 'm3-sta', 'm3-sta-l'] })[0];
-    if (f) { const q = f.properties; const h = q.t === 'c' ? { t: 'c', o: D.cities[q.i] } : q.t === 'p' ? { t: 'p', o: D.pois[q.i] } : { t: 's', o: TR.stations[q.k] }; if (h.o) { m3Fly = false; openSel(h); m3Fly = true; } return; }
-    const [wx, wy] = proj(e.lngLat.lng, e.lngLat.lat); ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); const inMA = P2.country ? ctx.isPointInPath(P2.country, wx, wy) : true; ctx.restore();
+// ---- camera controls: right-drag, Ctrl-drag or Space + drag tilts and turns; wheel zooms; two fingers on a trackpad pan
+let m3Space = false;
+const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable); };
+addEventListener('keydown', e => { if (e.code !== 'Space' || !M3ON || typing()) return; e.preventDefault(); if (m3Space) return; m3Space = true; if (M3) { M3.dragPan.disable(); M3.getCanvas().style.cursor = 'grab'; } });
+const m3SpaceUp = () => { if (!m3Space) return; m3Space = false; if (M3) { M3.dragPan.enable(); M3.getCanvas().style.cursor = ''; } };
+addEventListener('keyup', e => { if (e.code === 'Space') m3SpaceUp(); }); addEventListener('blur', m3SpaceUp);
+function m3Ctl() {
+  const el = M3.getCanvasContainer();
+  M3.dragRotate.disable(); // replaced below, so right-drag, Ctrl-drag and Space-drag all behave the same
+  const zoomAt = (dz, pt, dur) => { const z = Math.max(3.5, Math.min(19, M3.getZoom() + dz)); M3.easeTo({ zoom: z, around: M3.unproject(pt), duration: dur, easing: t => 1 - Math.pow(1 - t, 3) }); };
+  el.addEventListener('wheel', e => { e.preventDefault(); const r = el.getBoundingClientRect(), pt = [e.clientX - r.left, e.clientY - r.top], u = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? H : 1, kind = wheelKindOf(e);
+    if (kind === 'pinch') { zoomAt(-e.deltaY * u * .012, pt, 0); return; }
+    if (kind === 'pad') { M3.panBy([e.deltaX * u, e.deltaY * u], { duration: 0 }); return; }
+    const d = e.deltaY * u, dd = Math.sign(d) * Math.min(300, Math.max(60, Math.abs(d))); zoomAt(-dd * .0042, pt, 160); }, { passive: false });
+  el.addEventListener('mousedown', e => { const turn = e.button === 2 || (e.button === 0 && (m3Space || e.ctrlKey)); if (e.button === 1) { e.preventDefault(); return; } if (!turn) return;
+    e.preventDefault(); e.stopPropagation(); const b0 = M3.getBearing(), p0 = M3.getPitch(), x0 = e.clientX, y0 = e.clientY; M3.getCanvas().style.cursor = 'grabbing';
+    const mv = ev => M3.jumpTo({ bearing: b0 + (ev.clientX - x0) * .45, pitch: Math.max(0, Math.min(85, p0 - (ev.clientY - y0) * .35)) });
+    const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); M3.getCanvas().style.cursor = m3Space ? 'grab' : ''; }; addEventListener('mousemove', mv); addEventListener('mouseup', up); }, true);
+  el.addEventListener('contextmenu', e => e.preventDefault()); el.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
+  M3.on('styleimagemissing', e => { if (!e.id.startsWith('b|') || M3.hasImage(e.id)) return; const { img, pr } = m3Icon(e.id); M3.addImage(e.id, img, { pixelRatio: pr }); });
+  M3.on('click', e => { if (m3Space) return; const p = e.point, f = M3.queryRenderedFeatures([[p.x - 9, p.y - 9], [p.x + 9, p.y + 9]], { layers: M3HIT() }).find(f => f.properties.t);
+    if (f) { const h = m3Hit(f.properties); if (h && h.o) { m3Fly = h.t === 'g'; openSel(h); if (h.t === 'g') APP.fitReg(h.o); m3Fly = true; } return; }
+    const [wx, wy] = proj(e.lngLat.lng, e.lngLat.lat);
+    if (M3.getZoom() > zOfK(8)) { if (OUT) { const fo = outlineAt(wx, wy); if (fo) { m3Fly = false; openSel({ t: 'f', o: fo }); m3Fly = true; return; } } else loadOut(); }
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); const inMA = P2.country ? ctx.isPointInPath(P2.country, wx, wy) : true; ctx.restore();
     if (!inMA && !MOBILE()) { if (sel) { sel = null; selOutline = null; selRegion = null; fromPage = null; renderHome(); } setLcol(1); req(); return; }
     if (sel) closePanel(); });
-  M3.on('mousemove', e => { const p = e.point, f = M3.queryRenderedFeatures([[p.x - 7, p.y - 7], [p.x + 7, p.y + 7]], { layers: ['m3-city', 'm3-poi', 'm3-sta'] }); M3.getCanvas().style.cursor = f.length ? 'pointer' : ''; });
+  M3.on('mousemove', e => { if (m3Space) return; const p = e.point, f = M3.queryRenderedFeatures([[p.x - 7, p.y - 7], [p.x + 7, p.y + 7]], { layers: M3HIT() }).some(f => f.properties.t); M3.getCanvas().style.cursor = f ? 'pointer' : ''; });
   M3.on('rotate', m3Compass); M3.on('pitch', m3Compass);
 }
 function m3Compass() { const b = $('b3n'); if (!b || !M3) return; b.querySelector('svg').style.transform = `rotate(${-M3.getBearing()}deg)`; b.title = `Bearing ${Math.round(M3.getBearing())}°, tilt ${Math.round(M3.getPitch())}°: tap to face north`; }
@@ -767,7 +856,7 @@ const m3Go = (t, a) => { if (!M3) return; const [lon, lat] = m3C(t).ll, z = zOfK
 async function set3D(on) {
   if (on && !m3Can()) { prog('3D terrain works on the website version (github.io), not inside Claude'); setTimeout(() => prog(), 3800); return; }
   st.ui.m3d = on ? 1 : 0; save();
-  if (!on) { if (M3 && M3ON) { const c = M3.getCenter(), k = kOfZ(M3.getZoom() + (M3.getPitch() > 30 ? .35 : 0)), [wx, wy] = proj(c.lng, c.lat), { cx, cy } = m3C(view); view = clampView({ k, x: cx - wx * k, y: cy - wy * k }); raw = { ...view }; }
+  if (!on) { m3SpaceUp(); if (M3 && M3ON) { const c = M3.getCenter(), k = kOfZ(M3.getZoom() + (M3.getPitch() > 30 ? .35 : 0)), [wx, wy] = proj(c.lng, c.lat), { cx, cy } = m3C(view); view = clampView({ k, x: cx - wx * k, y: cy - wy * k }); raw = { ...view }; }
     M3ON = false; applyBody(); ui(); req(); return; }
   if (M3ON || m3Busy) return; if (measure) toggleMeasure(); M3ON = true; applyBody(); ui();
   const [lon, lat] = m3C(view).ll, z = zOfK(view.k), padding = m3Pad();
@@ -782,13 +871,14 @@ async function set3D(on) {
     M3.addSource('dem', { type: 'raster-dem', url: 'mapbox://mapbox.mapbox-terrain-dem-v1', tileSize: 512, maxzoom: 14 });
     M3.setTerrain({ source: 'dem', exaggeration: st.ui.ex || 1.5 });
     M3.setFog({ range: [1, 14], color: '#d7e3ee', 'high-color': '#3a6fd8', 'horizon-blend': .06, 'space-color': '#05070c', 'star-intensity': .05 });
-    m3Static(); m3Ready = true; m3Sig = ''; m3Data(); m3Ctl(); prog(); M3.jumpTo({ center: [lon, lat], padding }); M3.easeTo({ pitch: m3P(z), zoom: z - .2, bearing: 0, duration: 1400 });
+    if (M3.getLayer('background')) M3.setPaintProperty('background', 'background-color', '#1b1d22');
+    m3Static(); m3Ready = true; m3Sig = ''; m3Ctl(); m3Data(); prog(); M3.jumpTo({ center: [lon, lat], padding }); M3.easeTo({ pitch: m3P(z), zoom: z - .2, bearing: 0, duration: 1400 });
     M3.on('moveend', () => { if (!M3ON) return; if (M3.getZoom() > 7.2 && !L1) loadL1(); const c = M3.getCenter(), k = kOfZ(M3.getZoom() + (M3.getPitch() > 30 ? .35 : 0)), [wx, wy] = proj(c.lng, c.lat), { cx, cy } = m3C(view); view = { k, x: cx - wx * k, y: cy - wy * k }; raw = { ...view }; m3Data(); }); });
 }
 const m3Ex = v => { st.ui.ex = v; save(); if (M3 && m3Ready) M3.setTerrain({ source: 'dem', exaggeration: v }); ui(); };
 const m3North = () => { if (M3) M3.easeTo({ bearing: 0, pitch: M3.getPitch() < 5 ? 58 : M3.getPitch(), duration: 700 }); };
+const m3Row = () => `<div class="grp m3row"><div class="gh"><span>3D terrain</span></div><div class="seg" style="margin:4px 0 6px">${M3EX.map(v => `<button data-ex="${v}" aria-pressed="${(st.ui.ex || 1.5) === v}">${v}×</button>`).join('')}</div><p class="note" style="margin:2px 0 4px">Height exaggeration. <b>Tilt + turn:</b> right-drag, or hold <b>Space</b> and drag (mouse or trackpad click). Scroll wheel or pinch zooms, two fingers on a trackpad pan. Phone: two-finger drag up/down tilts, twist turns. <button class="lnk" data-m3n>Face north</button></p></div>`;
 
-const m3Row = () => `<div class="grp m3row"><div class="gh"><span>3D terrain</span></div><div class="seg" style="margin:4px 0 6px">${M3EX.map(v => `<button data-ex="${v}" aria-pressed="${(st.ui.ex || 1.5) === v}">${v}×</button>`).join('')}</div><p class="note" style="margin:2px 0 4px">Height exaggeration. <b>Middle-drag</b> or right-drag tilts and turns the view, two fingers pan, pinch zooms. Phone: two-finger drag up/down tilts. <button class="lnk" data-m3n>Face north</button></p></div>`;
 window.APP = { set3D: v => set3D(v), get M3() { return M3; }, get M3ON() { return M3ON; }, get P2() { return P2; }, get ECON() { return ECON; }, fitReg: r => { const pts = D.cities.filter(c => inReg(c, r)).map(c => [c.x, c.y]); if (pts.length) fitPts(pts); }, _view: () => ({ ...view, under: unproj((1000 - view.x) / view.k, (300 - view.y) / view.k), W, H }), get MB() { return MB; }, get mbState() { return { mbReady, mbFail }; }, gsrc, VERSION, get D() { return D; }, get TR() { return TR; }, get PT() { return PT; }, get st() { return st; }, get GAL() { return GAL; }, get PH() { return PH; }, set PH(v) { }, get page() { return page; }, C, CATS, OSMK, TIERS, LCN, SVG, PAGEN, esc, clean, norm, fmt, money, cadRange, gm, gpin, gdir, gsearch, wiki, yt, bookingURL, unproj, proj, hav, sun, climAt, elevAt, overlays, req, fit, fitPts, flyTo, home, openSel, goTo, showPage, setPage, acBox, searchIdx, xyOf, llOf, nameOf, fetchBin, emo, save, ui, closePanel, scoreCol, tile, applyBody, settle, presetBar, wirePreset, sheetTo, getP, setP, MOBILE };
 applyBody();
 })();
