@@ -1,6 +1,6 @@
 // Morocco Trip Map v6: canvas map engine (+ Mapbox satellite where allowed), layers, sidebar pages, place cards. Exposes window.APP for pages.js.
 (() => {
-const VERSION = { n: 'v7.1', date: 'Wed 2026-12-02 13:25' };
+const VERSION = { n: 'v7.2', date: 'Wed 2026-12-02 13:47' };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const AR = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿ⴰ-⵿]+/g;
@@ -58,13 +58,13 @@ const GEO_LABELS = [['Rif', -4.6, 35.0, 'mtn'], ['Middle Atlas', -4.9, 33.15, 'm
 const LCN = { reg: 'Stony desert (reg / hamada)', steppe: 'Semi-arid steppe', rock: 'Rocky mountains / bare rock', scrub: 'Scrubland', grass: 'Grassland', farm: 'Farmland', forest: 'Forest', oasis: 'Oasis / orchards', wetland: 'Wetland', erg: 'Sand sea (dunes)', beach: 'Beach', urban: 'Built-up', water: 'Water' };
 const SVCL = { boraq: ['Al Boraq high-speed', C.cyan], intercity: ['Intercity trains', '#d8c8ff'], bus: ['Intercity buses', C.green], taxi: ['Shared grand-taxi routes', C.yellow], tram: ['Trams', C.purple], citybus: ['City bus lines', C.green], railbase: ['All rail track', 'rgba(229,229,234,.6)'], air: ['Airports', '#e5e5ea'] };
 const MOBILE = () => innerWidth <= 760;
-const st = { v: 6, type: 'sat', color: 'pop', cur: 'CAD', master: { roads: 1, svc: 1, osm: 1, cats: 1, cities: 1 }, base: { density: 0, geo: 1, elev: 0, relief: 1, georg: 1, regions: 0, rivers: 1, shields: 1, streets: 1 },
+const st = { v: 7, type: 'sat', color: 'pop', cur: 'CAD', master: { roads: 1, svc: 1, osm: 1, cats: 1, cities: 1 }, base: { density: 0, geo: 0, elev: 0, relief: 1, georg: 1, regions: 0, rivers: 1, shields: 1, streets: 1 },
   roads: {}, svc: { boraq: 1, intercity: 1, bus: 1, taxi: 0, tram: 1, citybus: 0, railbase: 0, air: 0 }, osm: {}, cats: {}, tiers: { 1: 1, 2: 1, 3: 1, 4: 1 }, labels: 1,
-  ui: { lcol: innerWidth > 760 ? 0 : 1, rpin: 0, rcol: 0, keyMode: 'layers', desc: 0, open: {}, keySec: {}, recent: [], chips: 0, presets: 1, preset: {} } };
+  ui: { lcol: innerWidth > 760 ? 0 : 1, rpin: 0, rcol: 0, keyMode: 'layers', desc: 0, open: {}, keySec: {}, recent: [], chips: 0, presets: 1, preset: {}, wheel: 'zoom', tod: 'day', wx: 'clear' } };
 ROADS.forEach(r => st.roads[r[0]] = r[6]); Object.entries(OSMK).forEach(([k, v]) => st.osm[k] = v[4]); Object.keys(CATS).forEach(k => st.cats[k] = 1);
 try { let s = JSON.parse(localStorage.getItem('mtm6') || 'null'), mig = false; if (!s) { s = JSON.parse(localStorage.getItem('mtm5') || 'null'); mig = !!s; }
-  if (s && (s.v === 6 || mig)) { for (const k in s) { if (k === 'v' || k === 'legend') continue; if (s[k] && typeof s[k] === 'object' && !Array.isArray(s[k]) && st[k] && typeof st[k] === 'object') Object.assign(st[k], s[k]); else if (k in st) st[k] = s[k]; }
-    delete st.base.itin; delete st.ui.lpin; if (mig) { st.base.geo = 1; st.base.density = 0; st.svc.air = 0; st.ui.lcol = MOBILE() ? 1 : 0; } } } catch (e) { }
+  if (s && (s.v === 6 || s.v === 7 || mig)) { const old = s.v !== 7; for (const k in s) { if (k === 'v' || k === 'legend') continue; if (s[k] && typeof s[k] === 'object' && !Array.isArray(s[k]) && st[k] && typeof st[k] === 'object') Object.assign(st[k], s[k]); else if (k in st) st[k] = s[k]; }
+    delete st.base.itin; delete st.ui.lpin; if (mig) { st.base.density = 0; st.svc.air = 0; st.ui.lcol = MOBILE() ? 1 : 0; } if (old || mig) { st.base.geo = 0; st.type = 'sat'; st.ui.wheel = 'zoom'; } st.v = 7; } } catch (e) { }
 if (MOBILE()) st.ui.lcol = 1;
 const save = () => { try { localStorage.setItem('mtm6', JSON.stringify(st)); } catch (e) { } };
 let ECON = null, sel = null, hits = [], selOutline = null, selRegion = null, page = 'map', fromPage = null, measure = null;
@@ -112,13 +112,19 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 // Mac trackpad: two-finger scroll pans, pinch (ctrlKey) zooms. A notched mouse wheel still zooms. Gestures stay classified for 450 ms so one odd event can't flip them.
 let wheelKind = null, wheelT = 0;
 // mouse wheel vs trackpad: a Mac mouse reports multiples of 4.000244140625 (Chrome, Firefox, Safari), Windows mice 100 or 120, line mode on Firefox; trackpads report small, uneven steps and sideways movement
-const wheelKindOf = e => { if (e.ctrlKey) return 'pinch'; if (st.ui.wheel === 'zoom') return 'mouse'; const now = performance.now(), dy = e.deltaY, r4 = Math.abs(dy / 4.000244140625);
+const wheelKindOf = e => { if (e.ctrlKey) return 'pinch'; const now = performance.now(), dy = e.deltaY, r4 = Math.abs(dy / 4.000244140625);
   const mouseish = e.deltaX === 0 && (e.deltaMode !== 0 || (dy !== 0 && Math.abs(r4 - Math.round(r4)) < 1e-4) || (e.wheelDeltaY && Math.abs(e.wheelDeltaY) % 120 === 0) || (Number.isInteger(dy) && Math.abs(dy) >= 50));
   if (now - wheelT > 450 || !wheelKind) wheelKind = mouseish ? 'mouse' : 'pad'; wheelT = now; return wheelKind; };
-cv.addEventListener('wheel', e => { e.preventDefault(); anim = null; const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1, dy = e.deltaY * unit, now = performance.now();
-  const mouseZ = !e.ctrlKey && wheelKindOf(e) === 'mouse', dz = mouseZ ? Math.sign(dy) * Math.max(60, Math.abs(dy)) : dy;
-  if (!e.ctrlKey && !mouseZ) { { setRaw({ k: raw.k, x: raw.x - e.deltaX * unit, y: raw.y - dy }); settle(160); return; } }
-  let f = Math.exp(-Math.max(-160, Math.min(160, dz)) * (e.ctrlKey ? .012 : .0024)); const k = Math.max(kMin() * .55, Math.min(KMAX * 1.8, raw.k * f)); f = k / raw.k; /* cap overshoot: an unbounded target caused the zoom jump */ setRaw({ k, x: e.clientX - (e.clientX - raw.x) * f, y: e.clientY - (e.clientY - raw.y) * f }, e.clientX, e.clientY); settle(180); }, { passive: false });
+// one rule for the flat map and 3D: returns { z } (zoom, natural-log units; step = a wheel click) or { pan: [dx, dy] }
+let wheelLast = 0;
+const wheelAct = e => { const now = performance.now(), gap = now - wheelLast; wheelLast = now; const u = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1, dy = e.deltaY * u, dx = e.deltaX * u, kind = wheelKindOf(e);
+  if (kind === 'pinch') return { z: -Math.max(-60, Math.min(60, dy)) * .012 };
+  if (kind === 'pad' && st.ui.wheel === 'auto') return { pan: [dx, dy] };
+  if (kind === 'mouse' || (gap > 120 && dx === 0 && Math.abs(dy) >= 4)) return { z: -Math.sign(dy) * Math.min(.6, Math.max(.2, Math.abs(dy) * .003)), step: 1 };
+  return { z: -Math.max(-60, Math.min(60, Math.abs(dy) >= Math.abs(dx) ? dy : 0)) * .0065 }; };
+cv.addEventListener('wheel', e => { e.preventDefault(); anim = null; const w = wheelAct(e);
+  if (w.pan) { setRaw({ k: raw.k, x: raw.x - w.pan[0], y: raw.y - w.pan[1] }); settle(160); return; }
+  let f = Math.exp(w.z); const k = Math.max(kMin() * .55, Math.min(KMAX * 1.8, raw.k * f)); f = k / raw.k; /* cap overshoot: an unbounded target caused the zoom jump */ setRaw({ k, x: e.clientX - (e.clientX - raw.x) * f, y: e.clientY - (e.clientY - raw.y) * f }, e.clientX, e.clientY); settle(180); }, { passive: false });
 cv.addEventListener('pointerdown', e => { if (e.button === 1) return; cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button }); moved = 0; anim = null; vel = [0, 0]; lastT = performance.now(); cv.classList.add('drag'); raw = { ...view }; clearTimeout(springT);
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: raw.k, wx: (mx - raw.x) / raw.k, wy: (my - raw.y) / raw.k }; } });
 cv.addEventListener('pointermove', e => {
@@ -128,7 +134,7 @@ cv.addEventListener('pointermove', e => {
   else if (ptrs.size >= 2 && pinch) { moved = 99; const [a, b] = [...ptrs.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, d = Math.hypot(a.x - b.x, a.y - b.y), k = Math.max(kMin() * .55, Math.min(KMAX * 1.8, pinch.k * d / pinch.d)); setRaw({ k, x: mx - pinch.wx * k, y: my - pinch.wy * k }, mx, my); } });
 const up = e => { const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId); if (ptrs.size < 2 && pinch) { pinch = null; vel = [0, 0]; lastT = performance.now(); raw = { ...view }; }
   if (!ptrs.size) { cv.classList.remove('drag'); if (moved < 6 && e.type === 'pointerup' && (!p || p.b === 0)) onTap(e.clientX, e.clientY, e.pointerType);
-    else if (Math.hypot(...vel) > 1.2 && performance.now() - lastT < 90) { let v = [...vel]; const step = () => { if (ptrs.size) return; setRaw({ ...raw, x: raw.x + v[0], y: raw.y + v[1] }); v = [v[0] * .91, v[1] * .91]; if (Math.hypot(...v) > .35) requestAnimationFrame(step); else settle(0); }; step(); }
+    else if (Math.hypot(...vel) > 1.2 && performance.now() - lastT < 140) { let v = [...vel]; const step = () => { if (ptrs.size) return; setRaw({ ...raw, x: raw.x + v[0], y: raw.y + v[1] }); v = [v[0] * .91, v[1] * .91]; if (Math.hypot(...v) > .35) requestAnimationFrame(step); else settle(0); }; step(); }
     else settle(0); } };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('pointerleave', () => { $('tip').style.display = 'none'; });
@@ -226,7 +232,7 @@ function mbInit() {
   mbLib().then(() => { try {
     mapboxgl.accessToken = MBTOKEN;
     MB = new mapboxgl.Map({ container: 'mb', style: 'mapbox://styles/mapbox/satellite-v9', interactive: false, attributionControl: true, logoPosition: 'bottom-right', fadeDuration: 0, maxZoom: 22, renderWorldCopies: false, center: [-6, 31.5], zoom: 5, trackResize: false });
-    MB.on('load', () => { clearTimeout(to); const cc = document.querySelector('#mb .mapboxgl-control-container'); if (cc) $('mbc').appendChild(cc); mbReady = true; mbBusy = false; req(); });
+    MB.on('load', () => { clearTimeout(to); try { MB.addSource('dem2', { type: 'raster-dem', url: 'mapbox://mapbox.mapbox-terrain-dem-v1', tileSize: 512, maxzoom: 14 }); MB.addLayer({ id: 'hill2', type: 'hillshade', source: 'dem2', paint: { 'hillshade-exaggeration': .32, 'hillshade-shadow-color': '#2a1c10', 'hillshade-highlight-color': 'rgba(255,244,225,.35)', 'hillshade-accent-color': '#3b2b1b', 'hillshade-illumination-direction': 315 } }); } catch (e) { } const cc = document.querySelector('#mb .mapboxgl-control-container'); if (cc) $('mbc').appendChild(cc); mbReady = true; mbBusy = false; req(); });
     let nbad = 0; MB.on('error', e => { const er = e && e.error || {}, s = er.status, m = String(er.message || ''); if (s === 401 || s === 403 || /401|403|Forbidden|Unauthorized/i.test(m)) { if (++nbad >= 2 || !mbReady) bad(); } else if (!mbReady) bad(); });
   } catch (e) { bad(); } }, bad);
 }
@@ -613,7 +619,7 @@ function ui() {
    <div class="seg" style="margin-top:9px"><button data-km="layers" aria-pressed="${mode === 'layers'}">Layers</button><button data-km="key" aria-pressed="${mode === 'key'}">Key</button></div></div>
    <div class="shb" id="shb">${M3ON ? m3Row() : ''}${mode === 'key' ? keyHTML() : layersHTML()}<p class="note">Dimmed with a magnifier = zoom in to see it. Striped = its group is off.</p></div>`;
   $('shb').scrollTop = sc; $('shb').addEventListener('scroll', () => $('shh').classList.toggle('scrolled', $('shb').scrollTop > 2), { passive: true });
-  $('measBtn').onclick = toggleMeasure; $('m3Btn').onclick = () => set3D(!M3ON); S.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => m3Ex(+b.dataset.ex)); const nb = S.querySelector('[data-m3n]'); if (nb) nb.onclick = m3North;
+  $('measBtn').onclick = toggleMeasure; $('m3Btn').onclick = () => set3D(!M3ON); S.querySelectorAll('[data-tod]').forEach(b => b.onclick = () => { st.ui.tod = b.dataset.tod; save(); ui(); m3Sky(); }); S.querySelectorAll('[data-wx]').forEach(b => b.onclick = () => { st.ui.wx = b.dataset.wx; save(); ui(); m3Sky(); }); const fb = S.querySelector('[data-fly]'); if (fb) fb.onclick = flyStart; if (st.ui.wx === 'live' && M3ON) m3Sky(); const nb = S.querySelector('[data-m3n]'); if (nb) nb.onclick = m3North;
   $('satBtn').onclick = () => { st.type = st.type === 'sat' ? 'map' : 'sat'; save(); ui(); req(); };
   S.querySelectorAll('[data-km]').forEach(b => b.onclick = () => { st.ui.keyMode = b.dataset.km; save(); applyBody(); ui(); });
   $('rpinBtn').onclick = () => { st.ui.rpin = st.ui.rpin ? 0 : 1; st.ui.rcol = 0; save(); applyBody(); S.classList.remove('on'); $('bLayers').classList.remove('on'); ui(); settle(0); };
@@ -638,7 +644,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && measure) { measure 
 // ================= pages live in the sidebar; map layers follow the page (presets) =================
 const PRESETS = {
   plan: { master: { roads: 1, svc: 1, osm: 1, cats: 1, cities: 1 }, base: { density: 0, elev: 0 }, roads: { motorway: 1, trunk: 1, primary: 1, secondary: 1, tertiary: 0, unpaved: 0, track: 0 }, svc: { boraq: 1, intercity: 1, bus: 1, taxi: 1, tram: 1, air: 0 }, osm: Object.fromEntries(Object.keys(OSMK).map(k => [k, ['station', 'bus_station', 'car_rental'].includes(k) ? 1 : 0])) },
-  tours: { master: { roads: 1, svc: 0, osm: 1, cats: 1, cities: 1 }, base: { geo: 1, relief: 1, density: 0, elev: 0, georg: 1 }, roads: { motorway: 1, trunk: 1, primary: 1, secondary: 1, tertiary: 0, minor: 0, walk: 0 }, cats: Object.fromEntries(Object.keys(CATS).map(k => [k, 1])), osm: Object.fromEntries(Object.keys(OSMK).map(k => [k, k === 'attraction' ? 1 : 0])) },
+  tours: { master: { roads: 1, svc: 0, osm: 1, cats: 1, cities: 1 }, base: { geo: 0, relief: 1, density: 0, elev: 0, georg: 1 }, roads: { motorway: 1, trunk: 1, primary: 1, secondary: 1, tertiary: 0, minor: 0, walk: 0 }, cats: Object.fromEntries(Object.keys(CATS).map(k => [k, 1])), osm: Object.fromEntries(Object.keys(OSMK).map(k => [k, k === 'attraction' ? 1 : 0])) },
   logistics: { master: { roads: 1, svc: 1, osm: 1, cats: 0, cities: 1 }, base: { density: 0, elev: 0 }, svc: { boraq: 1, intercity: 1, bus: 1, taxi: 0, tram: 0, air: 0 }, osm: Object.fromEntries(Object.keys(OSMK).map(k => [k, ['money', 'pharmacy', 'hospital', 'police', 'car_rental'].includes(k) ? 1 : 0])) } };
 const LKEYS = ['master', 'base', 'roads', 'svc', 'osm', 'cats', 'tiers'];
 const snapL = () => { const o = {}; LKEYS.forEach(k => o[k] = JSON.parse(JSON.stringify(st[k]))); o.type = st.type; return o; };
@@ -681,7 +687,7 @@ let mbLibP = null;
 const mbLib = () => mbLibP || (mbLibP = new Promise((ok, no) => { if (window.mapboxgl) return ok();
   const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = `https://api.mapbox.com/mapbox-gl-js/${MBVER}/mapbox-gl.css`; document.head.appendChild(css);
   const sc = document.createElement('script'); sc.src = `https://api.mapbox.com/mapbox-gl-js/${MBVER}/mapbox-gl.js`; sc.onload = () => ok(); sc.onerror = () => { mbLibP = null; no(new Error('lib')); }; document.head.appendChild(sc); }));
-const M3EX = [1, 1.5, 2, 3];
+const M3B = [[-21, 19], [2.5, 38]]; // camera stays over Morocco + margin
 const uniq = a => [...new Set(a)];
 // round emoji badges (same look as the flat map), drawn on demand as map icons: id = b|colour|emoji|square
 function m3Icon(id) { const [, col, e, sq] = id.split('|'), R = 11, P = 2, S = (R + 3) * 2 * P, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.scale(P, P); const m = S / P / 2;
@@ -700,7 +706,7 @@ function m3Static() {
   const ma = dRings(LN.base.country), S = (id, data) => M3.addSource(id, { type: 'geojson', data: data || FC([]) }), L = o => M3.addLayer(o);
   M3.addSource('m3ms', { type: 'vector', url: 'mapbox://mapbox.mapbox-streets-v8' });
   S('m3land', { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: ma } });
-  S('m3mask', { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-40, 5], [30, 5], [30, 50], [-40, 50], [-40, 5]], ...ma.map(r => r.slice().reverse())] } });
+  S('m3mask', { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-179, -80], [179, -80], [179, 84], [-179, 84], [-179, -80]], ...ma.map(r => r.slice().reverse())] } });
   S('m3ws', { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: dRings(MASK.ws) } });
   S('m3ctry', ML(ma)); S('m3reg', FC(P2.regions.map(r => ML(dRings(r.d), { iso: r.iso }))));
   M3.addSource('m3roads', { type: 'geojson', data: FC([]), tolerance: .6 });
@@ -708,13 +714,20 @@ function m3Static() {
   const C4 = m3Corners();
   for (const [id, url] of [['density', 'density.png'], ['geo', 'landcover.png'], ['relief', 'hillshade.png']]) M3.addSource('im-' + id, { type: 'image', url: absURL(url), coordinates: C4 });
   // --- area layers (under everything else)
+  L({ id: 'm3-hill', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': .38, 'hillshade-shadow-color': '#24170c', 'hillshade-highlight-color': 'rgba(255,244,225,.3)', 'hillshade-accent-color': '#3a2a1a', 'hillshade-illumination-direction': 315, 'hillshade-illumination-anchor': 'map' } });
   L({ id: 'm3-land', type: 'fill', source: 'm3land', paint: { 'fill-color': '#111113' } });
+  // night: NASA Black Marble city lights (VIIRS), kept only where it is bright, plus glowing streets once zoomed in
+  M3.addSource('m3lights', { type: 'raster', tiles: ['https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png'], tileSize: 256, maxzoom: 8, attribution: 'Night lights: NASA Black Marble' });
+  L({ id: 'm3-lights', type: 'raster', source: 'm3lights', layout: { visibility: 'none' }, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 9, 1, 13, .35], 'raster-color-mix': [.6, .8, .3, 0], 'raster-color-range': [0, 1.7], 'raster-color': ['interpolate', ['linear'], ['raster-value'], 0, 'rgba(0,0,0,0)', .22, 'rgba(0,0,0,0)', .35, 'rgba(255,170,70,.45)', .7, 'rgba(255,205,120,.85)', 1.2, 'rgba(255,240,200,1)'], 'raster-fade-duration': 0 } });
+  for (const [id, cls, w, mz, col] of [['m3-glow-a', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'], 2.2, 8.5, '#ffb347'], ['m3-glow-b', ['street', 'street_limited'], 1.3, 11, '#ffc36b']]) {
+    L({ id: id + 'h', type: 'line', source: 'm3ms', 'source-layer': 'road', minzoom: mz, layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' }, filter: ['match', ['get', 'class'], cls, true, false], paint: { 'line-color': col, 'line-opacity': .28, 'line-blur': 6, 'line-width': m3W(w * 4) } });
+    L({ id, type: 'line', source: 'm3ms', 'source-layer': 'road', minzoom: mz, layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' }, filter: ['match', ['get', 'class'], cls, true, false], paint: { 'line-color': '#ffe2a8', 'line-opacity': .8, 'line-width': m3W(w * .6) } }); }
   L({ id: 'm3-elev', type: 'background', layout: { visibility: 'none' }, paint: { 'background-opacity': 0 } }); // placeholder so elevation slots in at the right depth
   L({ id: 'm3-im-relief', type: 'raster', source: 'im-relief', paint: { 'raster-opacity': 0, 'raster-fade-duration': 0 } });
   L({ id: 'm3-im-geo', type: 'raster', source: 'im-geo', paint: { 'raster-opacity': 0, 'raster-fade-duration': 0 } });
   L({ id: 'm3-dens-wash', type: 'fill', source: 'm3land', paint: { 'fill-color': '#000', 'fill-opacity': .35 } });
   L({ id: 'm3-im-density', type: 'raster', source: 'im-density', paint: { 'raster-opacity': .85, 'raster-fade-duration': 0 } });
-  L({ id: 'm3-mask', type: 'fill', source: 'm3mask', paint: { 'fill-color': '#06080c', 'fill-opacity': .5 } });
+  L({ id: 'm3-mask', type: 'fill', source: 'm3mask', paint: { 'fill-color': '#25272c', 'fill-opacity': .93 } });
   L({ id: 'm3-ws', type: 'fill', source: 'm3ws', paint: { 'fill-color': 'rgba(6,8,12,.7)' } });
   L({ id: 'm3-reg', type: 'line', source: 'm3reg', paint: { 'line-color': 'rgba(255,255,255,.45)', 'line-width': 1.1, 'line-dasharray': [3, 2] } });
   L({ id: 'm3-ctry', type: 'line', source: 'm3ctry', paint: { 'line-color': 'rgba(255,255,255,.8)', 'line-width': 1.6 } });
@@ -817,8 +830,34 @@ function m3Data() { // rebuild what depends on toggles / selection / overlays
   const so = sel && sel.o, sx = so && (so.x ?? (so.xy ? so.xy[0] : so[0])), sy = so && (so.y ?? (so.xy ? so.xy[1] : so[1]));
   s('m3selp').setData(sx != null && isFinite(sx) && sel.t !== 'g' && sel.t !== 'f' ? FC([PTF(sx, sy, { n: sel.t === 'c' ? '' : (so.name || so.n || (so[3] && so[3].n) || so.code || '') })]) : FC([]));
 }
+
+// ---- time of day + weather (3D) ----
+const TOD = { day: 'Day', gold: 'Sunset', night: 'Night', now: 'Now' }, WX = { clear: 'Clear', haze: 'Haze', fog: 'Fog', rain: 'Rain', snow: 'Snow', sand: 'Sand', live: 'Live' };
+let m3Live = null, m3LiveT = 0;
+const todNow = () => { const h = +new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Casablanca', hour: 'numeric', hour12: false }).format(new Date()) % 24; return h >= 8 && h < 17 ? 'day' : (h >= 17 && h < 19) || (h >= 6 && h < 8) ? 'gold' : 'night'; };
+async function m3LiveWx() { if (!M3) return null; if (m3Live && performance.now() - m3LiveT < 6e5) return m3Live; const c = M3.getCenter();
+  try { const j = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat.toFixed(2)}&longitude=${c.lng.toFixed(2)}&current=weather_code,wind_speed_10m,visibility,temperature_2m`)).json(), q = j.current, w = q.weather_code;
+    m3Live = { k: w >= 71 && w <= 77 || w === 85 || w === 86 ? 'snow' : w >= 51 && w <= 67 || w >= 80 && w <= 82 || w >= 95 ? 'rain' : w === 45 || w === 48 ? 'fog' : q.wind_speed_10m > 45 && q.visibility < 5000 ? 'sand' : w >= 2 || q.visibility < 10000 ? 'haze' : 'clear', t: q.temperature_2m, code: w }; m3LiveT = performance.now(); } catch (e) { m3Live = { k: 'clear', err: 1 }; }
+  return m3Live; }
+async function m3Sky() { if (!M3 || !m3Ready) return; const tod = st.ui.tod === 'now' ? todNow() : st.ui.tod || 'day'; let wx = st.ui.wx || 'clear';
+  if (wx === 'live') { const l = await m3LiveWx(); wx = l ? l.k : 'clear'; const n = $('m3live'); if (n && l) n.textContent = l.err ? 'Live weather unavailable' : `Live: ${WX[l.k]}, ${Math.round(l.t)} °C at the map centre`; }
+  const night = tod === 'night', gold = tod === 'gold', P = (id, k, v) => { if (M3.getLayer(id)) M3.setPaintProperty(id, k, v); }, V = (id, on) => { if (M3.getLayer(id)) M3.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };
+  const wet = wx === 'rain' || wx === 'snow', dim = wx === 'fog' || wx === 'sand' || wx === 'rain';
+  P('satellite', 'raster-brightness-max', night ? .16 : gold ? .86 : dim ? .8 : 1); P('satellite', 'raster-brightness-min', night ? 0 : .02);
+  P('satellite', 'raster-saturation', night ? -.55 : gold ? .12 : wx === 'snow' ? -.35 : wx === 'sand' ? -.1 : .06); P('satellite', 'raster-contrast', night ? .1 : gold ? .12 : dim ? -.08 : .06);
+  P('satellite', 'raster-hue-rotate', gold ? -8 : night ? 12 : 0);
+  P('m3-hill', 'hillshade-illumination-direction', gold ? 255 : 315); P('m3-hill', 'hillshade-exaggeration', gold ? .6 : night ? .25 : dim ? .2 : .38);
+  P('m3-hill', 'hillshade-highlight-color', gold ? 'rgba(255,190,110,.45)' : night ? 'rgba(120,140,200,.08)' : 'rgba(255,244,225,.3)'); P('m3-hill', 'hillshade-shadow-color', gold ? '#1d0f08' : night ? '#000' : '#24170c');
+  P('m3-mask', 'fill-color', night ? '#0d0e11' : '#25272c');
+  for (const id of ['m3-lights', 'm3-glow-a', 'm3-glow-ah', 'm3-glow-b', 'm3-glow-bh']) V(id, night);
+  const F = { clear: { range: [1, 14], color: '#d7e3ee', 'horizon-blend': .06 }, haze: { range: [.4, 7], color: '#e6dcc8', 'horizon-blend': .18 }, fog: { range: [-.6, 2.2], color: '#cfd4d8', 'horizon-blend': .35 },
+    rain: { range: [0, 5], color: '#9aa3ab', 'horizon-blend': .25 }, snow: { range: [0, 6], color: '#e9eef3', 'horizon-blend': .2 }, sand: { range: [-.8, 1.6], color: '#c8a066', 'horizon-blend': .4 } }[wx] || {};
+  const sky = night ? { 'high-color': '#0a1330', 'space-color': '#02030a', 'star-intensity': .6, color: wx === 'clear' ? '#1a2133' : '#2a2f38' } : gold ? { 'high-color': '#e07a3c', 'space-color': '#2a1e3a', 'star-intensity': .1, color: wx === 'clear' ? '#f2b27a' : F.color } : { 'high-color': wx === 'sand' ? '#b4864a' : dim ? '#8b97a3' : '#3a6fd8', 'space-color': '#05070c', 'star-intensity': 0 };
+  M3.setFog({ range: [1, 14], 'horizon-blend': .06, color: '#d7e3ee', ...F, ...sky });
+  if (M3.setRain) M3.setRain(wx === 'rain' ? { density: .55, intensity: .8, opacity: night ? .35 : .55, vignette: .3, color: night ? '#8a96b0' : '#c9d2dc' } : wx === 'sand' ? { density: .85, intensity: 1, opacity: .4, vignette: .6, color: '#c8a066' } : null);
+  if (M3.setSnow) M3.setSnow(wx === 'snow' ? { density: .7, intensity: .7, opacity: .9, vignette: .25, color: '#ffffff' } : null); }
 // ---- camera controls: right-drag, Ctrl-drag or Space + drag tilts and turns; wheel zooms; two fingers on a trackpad pan
-let m3Space = false;
+let m3Space = false, m3Spin = null;
 const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable); };
 addEventListener('keydown', e => { if (e.code !== 'Space' || !M3ON || typing()) return; e.preventDefault(); if (m3Space) return; m3Space = true; if (M3) { M3.dragPan.disable(); M3.getCanvas().style.cursor = 'grab'; } });
 const m3SpaceUp = () => { if (!m3Space) return; m3Space = false; if (M3) { M3.dragPan.enable(); M3.getCanvas().style.cursor = ''; } };
@@ -826,15 +865,18 @@ addEventListener('keyup', e => { if (e.code === 'Space') m3SpaceUp(); }); addEve
 function m3Ctl() {
   const el = M3.getCanvasContainer();
   M3.dragRotate.disable(); // replaced below, so right-drag, Ctrl-drag and Space-drag all behave the same
-  const zoomAt = (dz, pt, dur) => { const z = Math.max(3.5, Math.min(19, M3.getZoom() + dz)); M3.easeTo({ zoom: z, around: M3.unproject(pt), duration: dur, easing: t => 1 - Math.pow(1 - t, 3) }); };
-  el.addEventListener('wheel', e => { e.preventDefault(); const r = el.getBoundingClientRect(), pt = [e.clientX - r.left, e.clientY - r.top], u = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? H : 1, kind = wheelKindOf(e);
-    if (kind === 'pinch') { zoomAt(-e.deltaY * u * .012, pt, 0); return; }
-    if (kind === 'pad') { M3.panBy([e.deltaX * u, e.deltaY * u], { duration: 0 }); return; }
-    const d = e.deltaY * u, dd = Math.sign(d) * Math.min(300, Math.max(60, Math.abs(d))); zoomAt(-dd * .0042, pt, 160); }, { passive: false });
+  const zoomAt = (dz, pt, dur) => { const z = Math.max(4.3, Math.min(19, M3.getZoom() + dz)); M3.easeTo({ zoom: z, around: M3.unproject(pt), duration: dur, easing: t => 1 - Math.pow(1 - t, 3) }); };
+  el.addEventListener('wheel', e => { e.preventDefault(); if (FL) return; const r = el.getBoundingClientRect(), pt = [e.clientX - r.left, e.clientY - r.top], w = wheelAct(e);
+    if (w.pan) { M3.panBy(w.pan, { duration: 0 }); return; } zoomAt(w.z / Math.LN2, pt, w.step ? 180 : 0); }, { passive: false });
   el.addEventListener('mousedown', e => { const turn = e.button === 2 || (e.button === 0 && (m3Space || e.ctrlKey)); if (e.button === 1) { e.preventDefault(); return; } if (!turn) return;
-    e.preventDefault(); e.stopPropagation(); const b0 = M3.getBearing(), p0 = M3.getPitch(), x0 = e.clientX, y0 = e.clientY; M3.getCanvas().style.cursor = 'grabbing';
-    const mv = ev => M3.jumpTo({ bearing: b0 + (ev.clientX - x0) * .45, pitch: Math.max(0, Math.min(85, p0 - (ev.clientY - y0) * .35)) });
-    const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); M3.getCanvas().style.cursor = m3Space ? 'grab' : ''; }; addEventListener('mousemove', mv); addEventListener('mouseup', up); }, true);
+    e.preventDefault(); e.stopPropagation(); m3Spin = null; let lx = e.clientX, ly = e.clientY, lt = performance.now(), vb = 0, vp = 0; M3.getCanvas().style.cursor = 'grabbing';
+    const mv = ev => { const t = performance.now(), dt = Math.max(1, t - lt), db = (ev.clientX - lx) * .45, dp = -(ev.clientY - ly) * .35; vb = vb * .5 + db / dt * .5; vp = vp * .5 + dp / dt * .5; lx = ev.clientX; ly = ev.clientY; lt = t;
+      M3.jumpTo({ bearing: M3.getBearing() + db, pitch: Math.max(0, Math.min(85, M3.getPitch() + dp)) }); };
+    const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); M3.getCanvas().style.cursor = m3Space ? 'grab' : '';
+      if (performance.now() - lt < 120 && Math.hypot(vb, vp) > .02) { let t0 = performance.now(); const sp = m3Spin = () => { if (m3Spin !== sp) return; const t = performance.now(), dt = Math.min(40, t - t0); t0 = t; vb *= Math.pow(.94, dt / 16); vp *= Math.pow(.94, dt / 16);
+        M3.jumpTo({ bearing: M3.getBearing() + vb * dt, pitch: Math.max(0, Math.min(85, M3.getPitch() + vp * dt)) }); if (Math.hypot(vb, vp) > .004) requestAnimationFrame(sp); else m3Spin = null; }; requestAnimationFrame(sp); } };
+    addEventListener('mousemove', mv); addEventListener('mouseup', up); }, true);
+  M3.on('movestart', e => { if (e.originalEvent && e.originalEvent.type !== 'mousemove') m3Spin = null; });
   el.addEventListener('contextmenu', e => e.preventDefault()); el.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
   M3.on('styleimagemissing', e => { if (!e.id.startsWith('b|') || M3.hasImage(e.id)) return; const { img, pr } = m3Icon(e.id); M3.addImage(e.id, img, { pixelRatio: pr }); });
   M3.on('click', e => { if (m3Space) return; const p = e.point, f = M3.queryRenderedFeatures([[p.x - 9, p.y - 9], [p.x + 9, p.y + 9]], { layers: M3HIT() }).find(f => f.properties.t);
@@ -864,21 +906,48 @@ async function set3D(on) {
   m3Busy = true; prog('Loading 3D terrain…');
   try { await mbLib(); } catch (e) { m3Busy = false; M3ON = false; st.ui.m3d = 0; save(); applyBody(); ui(); prog('3D needs an internet connection'); setTimeout(() => prog(), 3000); return; }
   mapboxgl.accessToken = MBTOKEN;
-  M3 = new mapboxgl.Map({ container: 'm3', style: 'mapbox://styles/mapbox/satellite-v9', center: [lon, lat], zoom: z, pitch: 0, bearing: 0, maxPitch: 85, minZoom: 3.5, maxZoom: 19, scrollZoom: false, dragRotate: true, touchPitch: true, attributionControl: true, logoPosition: 'bottom-right', antialias: true, renderWorldCopies: false, projection: 'mercator' });
+  M3 = new mapboxgl.Map({ container: 'm3', style: 'mapbox://styles/mapbox/satellite-v9', center: [lon, lat], zoom: z, pitch: 0, bearing: 0, maxPitch: 85, minZoom: 4.3, maxZoom: 19, maxBounds: M3B, scrollZoom: false, dragRotate: true, touchPitch: true, attributionControl: true, logoPosition: 'bottom-right', antialias: true, renderWorldCopies: false, projection: 'mercator' });
   const to = setTimeout(() => { if (!m3Ready) { prog('3D map could not load (Mapbox)'); setTimeout(() => prog(), 3500); } }, 15000);
   M3.on('error', e => { const er = e && e.error || {}; if (!m3Ready && (er.status === 401 || er.status === 403)) { clearTimeout(to); prog('3D map key refused on this address'); setTimeout(() => prog(), 3500); } });
   M3.on('load', () => { clearTimeout(to); m3Busy = false;
     M3.addSource('dem', { type: 'raster-dem', url: 'mapbox://mapbox.mapbox-terrain-dem-v1', tileSize: 512, maxzoom: 14 });
-    M3.setTerrain({ source: 'dem', exaggeration: st.ui.ex || 1.5 });
-    M3.setFog({ range: [1, 14], color: '#d7e3ee', 'high-color': '#3a6fd8', 'horizon-blend': .06, 'space-color': '#05070c', 'star-intensity': .05 });
+    M3.setTerrain({ source: 'dem', exaggeration: 1 });
     if (M3.getLayer('background')) M3.setPaintProperty('background', 'background-color', '#1b1d22');
-    m3Static(); m3Ready = true; m3Sig = ''; m3Ctl(); m3Data(); prog(); M3.jumpTo({ center: [lon, lat], padding }); M3.easeTo({ pitch: m3P(z), zoom: z - .2, bearing: 0, duration: 1400 });
+    m3Static(); m3Ready = true; m3Sig = ''; m3Ctl(); m3Data(); m3Sky(); prog(); M3.jumpTo({ center: [lon, lat], padding }); M3.easeTo({ pitch: m3P(z), zoom: z - .2, bearing: 0, duration: 1400 });
     M3.on('moveend', () => { if (!M3ON) return; if (M3.getZoom() > 7.2 && !L1) loadL1(); const c = M3.getCenter(), k = kOfZ(M3.getZoom() + (M3.getPitch() > 30 ? .35 : 0)), [wx, wy] = proj(c.lng, c.lat), { cx, cy } = m3C(view); view = { k, x: cx - wx * k, y: cy - wy * k }; raw = { ...view }; m3Data(); }); });
 }
-const m3Ex = v => { st.ui.ex = v; save(); if (M3 && m3Ready) M3.setTerrain({ source: 'dem', exaggeration: v }); ui(); };
 const m3North = () => { if (M3) M3.easeTo({ bearing: 0, pitch: M3.getPitch() < 5 ? 58 : M3.getPitch(), duration: 700 }); };
-const m3Row = () => `<div class="grp m3row"><div class="gh"><span>3D terrain</span></div><div class="seg" style="margin:4px 0 6px">${M3EX.map(v => `<button data-ex="${v}" aria-pressed="${(st.ui.ex || 1.5) === v}">${v}×</button>`).join('')}</div><p class="note" style="margin:2px 0 4px">Height exaggeration. <b>Tilt + turn:</b> right-drag, or hold <b>Space</b> and drag (mouse or trackpad click). Scroll wheel or pinch zooms, two fingers on a trackpad pan. Phone: two-finger drag up/down tilts, twist turns. <button class="lnk" data-m3n>Face north</button></p></div>`;
+const m3Row = () => { const seg = (attr, obj, cur) => `<div class="seg m3seg" style="margin:4px 0 6px">${Object.entries(obj).map(([k, l]) => `<button data-${attr}="${k}" aria-pressed="${cur === k}">${l}</button>`).join('')}</div>`;
+  return `<div class="grp m3row"><div class="gh"><span>3D view</span></div><div class="m3lab">Time of day</div>${seg('tod', TOD, st.ui.tod || 'day')}<div class="m3lab">Weather</div>${seg('wx', WX, st.ui.wx || 'clear')}<div class="note" id="m3live" style="margin:0 0 4px">${st.ui.wx === 'live' ? 'Checking live weather…' : ''}</div>
+  <button class="lnk m3fly" data-fly><span style="font-size:18px">✈️</span><span><b>Fly over Morocco</b><small>Arrow keys or W A S D steer · E / Q speed · Esc lands</small></span></button>
+  <p class="note" style="margin:6px 0 4px"><b>Tilt + turn:</b> right-drag, or hold <b>Space</b> and drag (mouse or trackpad click); it keeps rolling after you let go. Scroll or pinch zooms. Phone: two-finger drag up/down tilts, twist turns. <button class="lnk" data-m3n>Face north</button></p></div>`; };
+// ---- flight mode ----
+let FL = null;
+const FK = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', KeyE: 'f', Equal: 'f', NumpadAdd: 'f', KeyQ: 's', Minus: 's', NumpadSubtract: 's', ShiftLeft: 'b', ShiftRight: 'b' };
+addEventListener('keydown', e => { if (!FL || typing()) return; if (e.code === 'Escape') { flyStop(); return; } const k = FK[e.code]; if (k) { FL.keys[k] = 1; e.preventDefault(); } }, true);
+addEventListener('keyup', e => { if (!FL) return; const k = FK[e.code]; if (k) FL.keys[k] = 0; }, true);
+function flyStart() { if (!M3 || !m3Ready || FL) return; m3Spin = null; if (!MOBILE()) $('sheet').classList.remove('on'); const ll = M3.getCenter(), g = M3.queryTerrainElevation(ll) || 0, hb = M3.getBearing() * Math.PI / 180, back = 6000; // start a few km behind the centre of the view, facing the same way
+  FL = { lng: ll.lng - back * Math.sin(hb) / (111320 * Math.cos(ll.lat * Math.PI / 180)), lat: ll.lat - back * Math.cos(hb) / 111320, alt: g + 1800, hdg: M3.getBearing(), nose: -16, spd: 70, keys: {}, t: performance.now(), near: '', nt: 0 };
+  for (const h of ['dragPan', 'touchZoomRotate', 'keyboard', 'doubleClickZoom', 'touchPitch']) M3[h].disable();
+  const hud = $('fhud'); hud.classList.add('on'); document.body.classList.add('flying'); flyDeclutter(1);
+  hud.querySelectorAll('[data-fk]').forEach(b => { const k = b.dataset.fk, on = v => e => { e.preventDefault(); if (FL) FL.keys[k] = v; }; b.onpointerdown = on(1); b.onpointerup = b.onpointerleave = b.onpointercancel = on(0); });
+  $('fexit').onclick = flyStop; requestAnimationFrame(flyStep); }
+function flyStep() { if (!FL) return; const t = performance.now(), dt = Math.min(.05, (t - FL.t) / 1000), K = FL.keys; FL.t = t;
+  const turn = (K.r ? 1 : 0) - (K.l ? 1 : 0), climb = (K.u ? 1 : 0) - (K.d ? 1 : 0);
+  FL.hdg = (FL.hdg + turn * 42 * dt + 360) % 360; FL.nose = Math.max(-70, Math.min(-4, FL.nose + climb * 30 * dt));
+  if (K.f) FL.spd = Math.min(900, FL.spd * (1 + 1.2 * dt) + 4 * dt); if (K.s) FL.spd = Math.max(15, FL.spd * (1 - 1.2 * dt));
+  const v = FL.spd * (K.b ? 3 : 1), lift = climb * v * .35; // nose up/down also climbs or sinks, like a real plane, while the view stays usable
+  const d = v * dt, h = FL.hdg * Math.PI / 180; FL.lat += d * Math.cos(h) / 111320; FL.lng += d * Math.sin(h) / (111320 * Math.cos(FL.lat * Math.PI / 180)); FL.alt += lift * dt;
+  FL.lat = Math.max(M3B[0][1], Math.min(M3B[1][1], FL.lat)); FL.lng = Math.max(M3B[0][0], Math.min(M3B[1][0], FL.lng));
+  const g = M3.queryTerrainElevation([FL.lng, FL.lat]) || 0; if (FL.alt < g + 60) FL.alt = g + 60; FL.alt = Math.min(FL.alt, 9000);
+  const cam = M3.getFreeCameraOptions(); cam.position = mapboxgl.MercatorCoordinate.fromLngLat([FL.lng, FL.lat], FL.alt); cam.setPitchBearing(90 + FL.nose, FL.hdg); M3.setFreeCameraOptions(cam);
+  if (t - FL.nt > 600) { FL.nt = t; const [wx, wy] = proj(FL.lng, FL.lat); let best = null, bd = 1e9; for (const c of D.cities) { const dd = Math.hypot(c.x - wx, c.y - wy); if (dd < bd) { bd = dd; best = c; } } FL.near = best ? `${best.name} ${Math.round(bd / D.unitsPerKm)} km` : ''; }
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  $('fstat').innerHTML = `<span><b>${Math.round(v * 3.6)}</b> km/h</span><span><b>${Math.round(FL.alt).toLocaleString()}</b> m</span><span><b>${Math.round(FL.alt - g).toLocaleString()}</b> m above ground</span><span><b>${dirs[Math.round(FL.hdg / 45) % 8]}</b> ${Math.round(FL.hdg)}°</span><span>${esc(FL.near)}</span>`;
+  requestAnimationFrame(flyStep); }
+const flyDeclutter = on => { for (const l of M3.getStyle().layers) if (/^m3-(pt|ptl|place|street|sh)-/.test(l.id)) M3.setLayoutProperty(l.id, 'visibility', on ? 'none' : 'visible'); }; // small points crowd the horizon while flying
+function flyStop() { if (!FL) return; FL = null; flyDeclutter(0); $('fhud').classList.remove('on'); document.body.classList.remove('flying'); for (const h of ['dragPan', 'touchZoomRotate', 'keyboard', 'doubleClickZoom', 'touchPitch']) M3[h].enable(); M3.easeTo({ pitch: Math.min(M3.getPitch(), 70), duration: 600 }); }
 
-window.APP = { set3D: v => set3D(v), get M3() { return M3; }, get M3ON() { return M3ON; }, get P2() { return P2; }, get ECON() { return ECON; }, fitReg: r => { const pts = D.cities.filter(c => inReg(c, r)).map(c => [c.x, c.y]); if (pts.length) fitPts(pts); }, _view: () => ({ ...view, under: unproj((1000 - view.x) / view.k, (300 - view.y) / view.k), W, H }), get MB() { return MB; }, get mbState() { return { mbReady, mbFail }; }, gsrc, VERSION, get D() { return D; }, get TR() { return TR; }, get PT() { return PT; }, get st() { return st; }, get GAL() { return GAL; }, get PH() { return PH; }, set PH(v) { }, get page() { return page; }, C, CATS, OSMK, TIERS, LCN, SVG, PAGEN, esc, clean, norm, fmt, money, cadRange, gm, gpin, gdir, gsearch, wiki, yt, bookingURL, unproj, proj, hav, sun, climAt, elevAt, overlays, req, fit, fitPts, flyTo, home, openSel, goTo, showPage, setPage, acBox, searchIdx, xyOf, llOf, nameOf, fetchBin, emo, save, ui, closePanel, scoreCol, tile, applyBody, settle, presetBar, wirePreset, sheetTo, getP, setP, MOBILE };
+window.APP = { fly: () => flyStart(), get FL() { return FL; }, set3D: v => set3D(v), get M3() { return M3; }, get M3ON() { return M3ON; }, get P2() { return P2; }, get ECON() { return ECON; }, fitReg: r => { const pts = D.cities.filter(c => inReg(c, r)).map(c => [c.x, c.y]); if (pts.length) fitPts(pts); }, _view: () => ({ ...view, under: unproj((1000 - view.x) / view.k, (300 - view.y) / view.k), W, H }), get MB() { return MB; }, get mbState() { return { mbReady, mbFail }; }, gsrc, VERSION, get D() { return D; }, get TR() { return TR; }, get PT() { return PT; }, get st() { return st; }, get GAL() { return GAL; }, get PH() { return PH; }, set PH(v) { }, get page() { return page; }, C, CATS, OSMK, TIERS, LCN, SVG, PAGEN, esc, clean, norm, fmt, money, cadRange, gm, gpin, gdir, gsearch, wiki, yt, bookingURL, unproj, proj, hav, sun, climAt, elevAt, overlays, req, fit, fitPts, flyTo, home, openSel, goTo, showPage, setPage, acBox, searchIdx, xyOf, llOf, nameOf, fetchBin, emo, save, ui, closePanel, scoreCol, tile, applyBody, settle, presetBar, wirePreset, sheetTo, getP, setP, MOBILE };
 applyBody();
 })();
