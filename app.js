@@ -1,6 +1,6 @@
-// Morocco Trip Map v5: canvas map engine, layers, place cards, sidebars. Exposes window.APP for pages.js.
+// Morocco Trip Map v6: canvas map engine (+ Mapbox satellite where allowed), layers, sidebar pages, place cards. Exposes window.APP for pages.js.
 (() => {
-const VERSION = { n: 'v5', date: '2026-12-02 00:59 (Toronto)' };
+const VERSION = { n: 'v6', date: 'Wed 2026-12-02 04:04' };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const AR = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿ⴰ-⵿]+/g;
@@ -8,7 +8,7 @@ const clean = s => String(s || '').replace(AR, '').replace(/\(\s*\)/g, '').repla
 const norm = s => clean(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const C = { red: '#ff453a', orange: '#ff9f0a', yellow: '#ffd60a', green: '#30d158', mint: '#63e6e2', teal: '#40c8e0', cyan: '#64d2ff', blue: '#0a84ff', indigo: '#5e5ce6', purple: '#bf5af2', pink: '#ff375f', brown: '#ac8e68', gray: '#8e8e93' };
 const AREA = { 'MA-01': 15090, 'MA-02': 90127, 'MA-03': 40075, 'MA-04': 18194, 'MA-05': 28374, 'MA-06': 20166, 'MA-07': 39167, 'MA-08': 88836, 'MA-09': 53789, 'MA-10': 46108 };
-const STAYD = { 'Casablanca': ['2026-12-15', '2026-12-16'], 'Rabat': ['2026-12-16', '2026-12-17'], 'Chefchaouen': ['2026-12-17', '2026-12-19'], 'Fès': ['2026-12-19', '2026-12-22'], 'Merzouga': ['2026-12-22', '2026-12-23'], 'Boumalne Dadès': ['2026-12-23', '2026-12-24'], 'Marrakech': ['2026-12-24', '2026-12-27'], 'Essaouira': ['2026-12-27', '2026-12-29'] };
+const STAYD = {};
 let D = null, LN = null, L0 = null, L1 = null, PT = null, PH = {}, GAL = {}, TR = null, TO = null, LGX = null, MASK = null, OUT = null, RL = null, CLIM = null, loadingL1 = false, loadingOut = false;
 const IMG = {}, Q = {};
 const cv = $('cv'), ctx = cv.getContext('2d');
@@ -22,7 +22,7 @@ const gpin = (lat, lon) => 'https://www.google.com/maps/search/?api=1&query=' + 
 const gdir = (lat, lon) => 'https://www.google.com/maps/dir/?api=1&destination=' + lat.toFixed(6) + '%2C' + lon.toFixed(6);
 const gsearch = q => 'https://www.google.com/search?q=' + encodeURIComponent(q);
 const wiki = n => 'https://en.wikipedia.org/wiki/Special:Search?search=' + encodeURIComponent(n + ' Morocco');
-const SVG = { pin: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>', dir: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M21.7 11.3l-9-9a1 1 0 0 0-1.4 0l-9 9a1 1 0 0 0 0 1.4l9 9a1 1 0 0 0 1.4 0l9-9a1 1 0 0 0 0-1.4zM14 14.5V12h-4v3H8v-4a1 1 0 0 1 1-1h5V7.5l3.5 3.5z"/></svg>', ext: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>', side: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>', sider: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>', chevL: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M15 6l-6 6 6 6"/></svg>', chevR: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M9 6l6 6-6 6"/></svg>', chevD: '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M6 9l6 6 6-6"/></svg>', x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" width="13" height="13"><path d="M6 6l12 12M18 6L6 18"/></svg>' };
+const SVG = { pin: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>', dir: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M21.7 11.3l-9-9a1 1 0 0 0-1.4 0l-9 9a1 1 0 0 0 0 1.4l9 9a1 1 0 0 0 1.4 0l9-9a1 1 0 0 0 0-1.4zM14 14.5V12h-4v3H8v-4a1 1 0 0 1 1-1h5V7.5l3.5 3.5z"/></svg>', ext: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>', side: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>', sider: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>', chevL: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M15 6l-6 6 6 6"/></svg>', chevR: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M9 6l6 6-6 6"/></svg>', chevD: '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M6 9l6 6 6-6"/></svg>', x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" width="13" height="13"><path d="M6 6l12 12M18 6L6 18"/></svg>', play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>', globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>' };
 
 // ================= state =================
 const ROADS = [ // key, label, colour, width px, minK, dash, default
@@ -56,63 +56,76 @@ const GEO_LABELS = [['Rif', -4.6, 35.0, 'mtn'], ['Middle Atlas', -4.9, 33.15, 'm
   ['Souss valley', -8.9, 30.5, 'plain'], ['High plateaus', -2.6, 33.4, 'reg'], ['Tadla plain', -6.7, 32.4, 'plain'], ['Atlantic Meseta', -7.4, 32.9, 'plain'], ['Dadès valley', -5.95, 31.35, 'oasis'], ['Ziz valley', -4.35, 32.1, 'oasis']];
 const LCN = { reg: 'Stony desert (reg / hamada)', steppe: 'Semi-arid steppe', rock: 'Rocky mountains / bare rock', scrub: 'Scrubland', grass: 'Grassland', farm: 'Farmland', forest: 'Forest', oasis: 'Oasis / orchards', wetland: 'Wetland', erg: 'Sand sea (dunes)', beach: 'Beach', urban: 'Built-up', water: 'Water' };
 const SVCL = { boraq: ['Al Boraq high-speed', C.cyan], intercity: ['Intercity trains', '#d8c8ff'], bus: ['Intercity buses', C.green], taxi: ['Shared grand-taxi routes', C.yellow], tram: ['Trams', C.purple], citybus: ['City bus lines', C.green], railbase: ['All rail track', 'rgba(229,229,234,.6)'], air: ['Airports', '#e5e5ea'] };
-const st = { v: 5, type: 'map', color: 'pop', cur: 'CAD', legend: 0, master: { roads: 1, svc: 1, osm: 1, cats: 1, cities: 1 }, base: { density: 0, geo: 0, relief: 1, georg: 1, regions: 0, rivers: 1, itin: 0, shields: 1, streets: 1 },
-  roads: {}, svc: { boraq: 1, intercity: 1, bus: 1, taxi: 0, tram: 1, citybus: 0, railbase: 0, air: 1 }, osm: {}, cats: {}, tiers: { 1: 1, 2: 1, 3: 1, 4: 1 }, labels: 1,
-  ui: { lpin: innerWidth > 1100 ? 1 : 0, lcol: 0, rpin: 0, rcol: 0, keyMode: 'layers', desc: 0, open: {}, keySec: {}, recent: [] } };
+const MOBILE = () => innerWidth <= 760;
+const st = { v: 6, type: 'sat', color: 'pop', cur: 'CAD', master: { roads: 1, svc: 1, osm: 1, cats: 1, cities: 1 }, base: { density: 0, geo: 1, elev: 0, relief: 1, georg: 1, regions: 0, rivers: 1, shields: 1, streets: 1 },
+  roads: {}, svc: { boraq: 1, intercity: 1, bus: 1, taxi: 0, tram: 1, citybus: 0, railbase: 0, air: 0 }, osm: {}, cats: {}, tiers: { 1: 1, 2: 1, 3: 1, 4: 1 }, labels: 1,
+  ui: { lcol: innerWidth > 760 ? 0 : 1, rpin: 0, rcol: 0, keyMode: 'layers', desc: 0, open: {}, keySec: {}, recent: [], chips: 0, presets: 1, preset: {} } };
 ROADS.forEach(r => st.roads[r[0]] = r[6]); Object.entries(OSMK).forEach(([k, v]) => st.osm[k] = v[4]); Object.keys(CATS).forEach(k => st.cats[k] = 1);
-try { const s = JSON.parse(localStorage.getItem('mtm5') || 'null'); if (s && s.v === 5) for (const k in s) { if (s[k] && typeof s[k] === 'object' && !Array.isArray(s[k]) && st[k] && typeof st[k] === 'object') Object.assign(st[k], s[k]); else if (k in st) st[k] = s[k]; } } catch (e) { }
-const save = () => { try { localStorage.setItem('mtm5', JSON.stringify(st)); } catch (e) { } };
-let sel = null, hits = [], selOutline = null;
+try { let s = JSON.parse(localStorage.getItem('mtm6') || 'null'), mig = false; if (!s) { s = JSON.parse(localStorage.getItem('mtm5') || 'null'); mig = !!s; }
+  if (s && (s.v === 6 || mig)) { for (const k in s) { if (k === 'v' || k === 'legend') continue; if (s[k] && typeof s[k] === 'object' && !Array.isArray(s[k]) && st[k] && typeof st[k] === 'object') Object.assign(st[k], s[k]); else if (k in st) st[k] = s[k]; }
+    delete st.base.itin; delete st.ui.lpin; if (mig) { st.base.geo = 1; st.base.density = 0; st.svc.air = 0; st.ui.lcol = MOBILE() ? 1 : 0; } } } catch (e) { }
+if (MOBILE()) st.ui.lcol = 1;
+const save = () => { try { localStorage.setItem('mtm6', JSON.stringify(st)); } catch (e) { } };
+let sel = null, hits = [], selOutline = null, selRegion = null, page = 'map', fromPage = null, measure = null;
 const overlays = {};
-const applyBody = () => { const b = document.body.classList; b.toggle('lpin', !!st.ui.lpin && innerWidth > 760); b.toggle('lcol', !!st.ui.lcol); b.toggle('rpin', !!st.ui.rpin && innerWidth > 760); b.toggle('rcol', !!st.ui.rcol);
-  $('lpBtn').innerHTML = st.ui.lcol ? SVG.chevR : SVG.chevL; $('lpBtn').setAttribute('aria-label', st.ui.lcol ? 'Show sidebar' : 'Collapse sidebar'); };
+const applyBody = () => { const b = document.body.classList; b.toggle('lcol', !!st.ui.lcol); b.toggle('rpin', !!st.ui.rpin && !MOBILE()); b.toggle('rcol', !!st.ui.rcol);
+  b.toggle('wide', ['logistics', 'places', 'sources', 'settings'].includes(page) && !st.ui.lcol);
+  $('sbBtn').setAttribute('aria-label', st.ui.lcol ? 'Show sidebar' : 'Hide sidebar'); $('sbBtn').title = st.ui.lcol ? 'Show sidebar' : 'Hide sidebar'; };
 
 // ================= view, bounds, springs =================
 let BB = [330, 60, 1000, 730]; // Morocco proper (map units), refined after load
-const pads = () => ({ l: (document.body.classList.contains('lpin') && !st.ui.lcol) || $('side').classList.contains('on') ? (innerWidth > 760 ? 424 : 0) : 0, r: document.body.classList.contains('rpin') && !st.ui.rcol ? 360 : 0 });
+const pads = () => { if (MOBILE()) { const pn = $('panel'), b = st.ui.lcol ? 0 : pn.getBoundingClientRect().height; return { l: 0, r: 0, t: 60, b: Math.min(H * .7, b + 62) }; }
+  return { l: st.ui.lcol ? 0 : $('panel').offsetWidth + 20, r: document.body.classList.contains('rpin') && !st.ui.rcol ? $('sheet').offsetWidth + 20 : 0, t: 0, b: 0 }; };
 const kMin = () => { const p = pads(); return Math.min((W - p.l - p.r - 20) / (BB[2] - BB[0]), (H - 70) / (BB[3] - BB[1])); };
-const KMAX = 700;
-function clampView(v) { const p = pads(), k = Math.max(kMin(), Math.min(KMAX, v.k)), cw = (BB[2] - BB[0]) * k, ch = (BB[3] - BB[1]) * k, aw = W - p.l - p.r, ah = H;
-  let x = v.x * (k / v.k) + (1 - k / v.k) * (v.k === k ? 0 : W / 2), y = v.y * (k / v.k) + (1 - k / v.k) * (v.k === k ? 0 : H / 2);
+const KMAX = 22000; // ~zoom 19.8: street level with Mapbox imagery
+function clampView(v, ax = W / 2, ay = H / 2, keepK) { const p = pads(), k = keepK ? v.k : Math.max(kMin(), Math.min(KMAX, v.k)), cw = (BB[2] - BB[0]) * k, ch = (BB[3] - BB[1]) * k, aw = W - p.l - p.r, ah = H;
+  let x = ax - (ax - v.x) * (k / v.k), y = ay - (ay - v.y) * (k / v.k);
   if (cw <= aw) x = p.l + (aw - cw) / 2 - BB[0] * k; else x = Math.min(p.l + 40 - BB[0] * k, Math.max(W - p.r - 40 - BB[2] * k, x));
   if (ch <= ah) y = (ah - ch) / 2 - BB[1] * k; else y = Math.min(40 - BB[1] * k, Math.max(H - 40 - BB[3] * k, y));
   return { k, x, y }; }
-const rubber = (raw) => { const c = clampView(raw), kmin = kMin(); let k = raw.k; if (k < kmin) k = kmin * Math.pow(k / kmin, .35); if (k > KMAX) k = KMAX * Math.pow(k / KMAX, .35);
-  const r = k / raw.k, cx = W / 2, cy = H / 2, x = cx - (cx - raw.x) * r, y = cy - (cy - raw.y) * r, c2 = clampView({ k, x, y }); return { k, x: c2.x + (x - c2.x) * .38, y: c2.y + (y - c2.y) * .38 }; };
+// Apple-style rubber band: resistance grows with distance (UIScrollView formula), zoom anchored where you zoom so the map never slides away.
+const band = (x, d, c = .5) => (1 - 1 / (Math.abs(x) * c / d + 1)) * d * Math.sign(x);
+let anchor = null;
+const rubber = (raw) => { const kmin = kMin(); let k = raw.k; if (k < kmin) k = kmin * Math.pow(k / kmin, .22); if (k > KMAX) k = KMAX * Math.pow(k / KMAX, .22);
+  const ax = anchor ? anchor[0] : W / 2, ay = anchor ? anchor[1] : H / 2, r = k / raw.k, x = ax - (ax - raw.x) * r, y = ay - (ay - raw.y) * r, c2 = clampView({ k, x, y }, ax, ay, true); // pan limits checked at this same zoom
+  return { k, x: c2.x + band(x - c2.x, W * .22), y: c2.y + band(y - c2.y, H * .22) }; };
 let raw = { ...view }, springT = 0;
-const setRaw = v => { raw = v; view = rubber(v); req(); clearTimeout(springT); };
-const settle = (delay = 140) => { clearTimeout(springT); springT = setTimeout(() => { const t = clampView(view); if (Math.abs(t.k - view.k) > 1e-6 || Math.abs(t.x - view.x) > .5 || Math.abs(t.y - view.y) > .5) go(t, 1, 380); raw = { ...t }; }, delay); };
+const setRaw = (v, ax, ay) => { raw = v; anchor = ax != null ? [ax, ay] : null; view = rubber(v); req(); clearTimeout(springT); };
+const settle = (delay = 140) => { clearTimeout(springT); springT = setTimeout(() => { const t = anchor ? clampView(view, anchor[0], anchor[1]) : clampView(view); if (Math.abs(t.k - view.k) / t.k > 1e-4 || Math.abs(t.x - view.x) > .5 || Math.abs(t.y - view.y) > .5) go(t, 1, 420, anchor); raw = { ...t }; anchor = null; }, delay); };
 const resize = () => { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr | 0; cv.height = H * dpr | 0; applyBody(); if (D) { view = clampView(view); raw = { ...view }; } req(); };
 addEventListener('resize', resize);
 let anim = null;
-const go = (t, a, dur = 520) => { t = clampView(t); if (!a) { view = t; raw = { ...t }; req(); return; } const f = { ...view }, t0 = performance.now(); anim = () => { const p = Math.min(1, (performance.now() - t0) / dur), e = 1 - Math.pow(1 - p, 3);
-  const k = Math.exp(Math.log(f.k) + (Math.log(t.k) - Math.log(f.k)) * e), cx = W / 2, cy = H / 2, fw = [(cx - f.x) / f.k, (cy - f.y) / f.k], tw = [(cx - t.x) / t.k, (cy - t.y) / t.k], w = [fw[0] + (tw[0] - fw[0]) * e, fw[1] + (tw[1] - fw[1]) * e];
+const go = (t, a, dur = 520, an) => { t = an ? clampView(t, an[0], an[1]) : clampView(t); if (!a) { view = t; raw = { ...t }; req(); return; } const f = { ...view }, t0 = performance.now(); anim = () => { const p = Math.min(1, (performance.now() - t0) / dur), e = 1 - Math.pow(1 - p, 4);
+  // interpolate around the fixed screen point of the zoom (anchor) when there is one, otherwise the centre
+  const k = Math.exp(Math.log(f.k) + (Math.log(t.k) - Math.log(f.k)) * e), cx = an ? an[0] : W / 2, cy = an ? an[1] : H / 2, fw = [(cx - f.x) / f.k, (cy - f.y) / f.k], tw = [(cx - t.x) / t.k, (cy - t.y) / t.k], w = [fw[0] + (tw[0] - fw[0]) * e, fw[1] + (tw[1] - fw[1]) * e];
   view = { k, x: cx - w[0] * k, y: cy - w[1] * k }; raw = { ...view }; if (p < 1) req(); else anim = null; }; req(); };
 const fit = (x0, y0, x1, y1, a) => { const p = pads(), w = W - p.l - p.r - 80, h = H - 160, k = Math.min(w / Math.max(x1 - x0, .01), h / Math.max(y1 - y0, .01), 400); go({ k, x: p.l + 40 + (w - k * (x1 - x0)) / 2 - k * x0, y: 70 + (h - k * (y1 - y0)) / 2 - k * y0 }, a); };
 const fitPts = (pts, a = 1) => { if (!pts.length) return; fit(Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1])), a); };
-const flyTo = (x, y, k) => { const p = pads(), cx = p.l + (W - p.l - p.r) / 2, cy = innerWidth > 760 ? H / 2 : H * .25; k = Math.max(view.k, k); go({ k, x: cx - k * x, y: cy - k * y }, 1); };
-const zoomAnim = (f, sx, sy) => { const k = Math.max(kMin(), Math.min(view.k * f, KMAX)); go({ k, x: sx - (sx - view.x) * k / view.k, y: sy - (sy - view.y) * k / view.k }, 1, 320); };
+const flyTo = (x, y, k) => { const p = pads(), cx = p.l + (W - p.l - p.r) / 2, cy = MOBILE() ? (H - p.b) * .45 : H / 2; k = Math.max(view.k, k); go({ k, x: cx - k * x, y: cy - k * y }, 1); };
+const zoomAnim = (f, sx, sy) => { const k = Math.max(kMin(), Math.min(view.k * f, KMAX)); go({ k, x: sx - (sx - view.x) * k / view.k, y: sy - (sy - view.y) * k / view.k }, 1, 320, [sx, sy]); };
+const home = () => go(clampView({ k: 0.001, x: 0, y: 0 }), 1, 650);
 let raf = 0; const req = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (anim) anim(); draw(); }); };
 
 // ================= interaction: wheel = zoom, drag (left or right button) = pan =================
 let ptrs = new Map(), pinch = null, moved = 0, vel = [0, 0], lastT = 0, lastTap = 0;
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('wheel', e => { e.preventDefault(); anim = null; const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1, dy = e.deltaY * unit;
-  const f = Math.exp(-dy * (e.ctrlKey ? .012 : .0024)), k = raw.k * f; setRaw({ k, x: e.clientX - (e.clientX - raw.x) * f, y: e.clientY - (e.clientY - raw.y) * f }); settle(170); }, { passive: false });
+  let f = Math.exp(-Math.max(-160, Math.min(160, dy)) * (e.ctrlKey ? .012 : .0024)); const k = Math.max(kMin() * .55, Math.min(KMAX * 1.8, raw.k * f)); f = k / raw.k; /* cap overshoot: an unbounded target caused the zoom jump */ setRaw({ k, x: e.clientX - (e.clientX - raw.x) * f, y: e.clientY - (e.clientY - raw.y) * f }, e.clientX, e.clientY); settle(180); }, { passive: false });
 cv.addEventListener('pointerdown', e => { if (e.button === 1) return; cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button }); moved = 0; anim = null; vel = [0, 0]; lastT = performance.now(); cv.classList.add('drag'); raw = { ...view }; clearTimeout(springT);
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: raw.k, wx: (mx - raw.x) / raw.k, wy: (my - raw.y) / raw.k }; } });
 cv.addEventListener('pointermove', e => {
   if (!ptrs.has(e.pointerId)) { if (e.pointerType === 'mouse') onHover(e.clientX, e.clientY); return; }
   const p = ptrs.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
   if (ptrs.size === 1 && !pinch) { moved += Math.abs(dx) + Math.abs(dy); setRaw({ ...raw, x: raw.x + dx, y: raw.y + dy }); const t = performance.now(), dt = Math.max(1, t - lastT); vel = [dx / dt * 16, dy / dt * 16]; lastT = t; $('tip').style.display = 'none'; }
-  else if (ptrs.size >= 2 && pinch) { moved = 99; const [a, b] = [...ptrs.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, d = Math.hypot(a.x - b.x, a.y - b.y), k = pinch.k * d / pinch.d; setRaw({ k, x: mx - pinch.wx * k, y: my - pinch.wy * k }); } });
+  else if (ptrs.size >= 2 && pinch) { moved = 99; const [a, b] = [...ptrs.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, d = Math.hypot(a.x - b.x, a.y - b.y), k = Math.max(kMin() * .55, Math.min(KMAX * 1.8, pinch.k * d / pinch.d)); setRaw({ k, x: mx - pinch.wx * k, y: my - pinch.wy * k }, mx, my); } });
 const up = e => { const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId); if (ptrs.size < 2 && pinch) { pinch = null; vel = [0, 0]; lastT = performance.now(); raw = { ...view }; }
   if (!ptrs.size) { cv.classList.remove('drag'); if (moved < 6 && e.type === 'pointerup' && (!p || p.b === 0)) onTap(e.clientX, e.clientY, e.pointerType);
     else if (Math.hypot(...vel) > 1.2 && performance.now() - lastT < 90) { let v = [...vel]; const step = () => { if (ptrs.size) return; setRaw({ ...raw, x: raw.x + v[0], y: raw.y + v[1] }); v = [v[0] * .91, v[1] * .91]; if (Math.hypot(...v) > .35) requestAnimationFrame(step); else settle(0); }; step(); }
     else settle(0); } };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('pointerleave', () => { $('tip').style.display = 'none'; });
-cv.addEventListener('dblclick', e => { e.preventDefault(); zoomAnim(2, e.clientX, e.clientY); });
+cv.addEventListener('dblclick', e => { e.preventDefault(); if (!measure) zoomAnim(2, e.clientX, e.clientY); });
+cv.addEventListener('click', e => { if (e.detail === 3 && !measure) { anim = null; home(); } }); // triple-click: whole of Morocco
 addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; const s = { '+': 1.6, '=': 1.6, '-': 1 / 1.6 }[e.key]; if (s) zoomAnim(s, W / 2, H / 2);
   const m = { ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] }[e.key]; if (m) go({ ...view, x: view.x + m[0], y: view.y + m[1] }, 1, 200); if (e.key === 'Escape') closePanel(); });
 
@@ -153,7 +166,7 @@ const P2 = {};
     fetch('tours.json').then(r => r.json()).then(t => { TO = t; APP.TO = t; dispatchEvent(new Event('tours-ready')); });
     fetch('logistics.json').then(r => r.json()).then(t => { LGX = t; APP.LGX = t; dispatchEvent(new Event('logi-ready')); });
     const ip = { density: img('density.png'), geo: img('landcover.png'), relief: img('hillshade.png') };
-    imgData('density_q.png').then(d => Q.den = d); imgData('landcover_q.png').then(d => Q.lc = d); imgData('elev.png').then(d => { Q.el = d; if (CLIM) D.cities.forEach(c => c.clim = climAt(c.lat, c.lon, c.elev)); });
+    imgData('density_q.png').then(d => Q.den = d); imgData('landcover_q.png').then(d => Q.lc = d); imgData('elev.png').then(d => { Q.el = d; if (st.base.elev) buildElev(); if (CLIM) D.cities.forEach(c => c.clim = climAt(c.lat, c.lon, c.elev)); });
     fetch('landcover.json').then(r => r.json()).then(j => Q.lcmeta = j);
     for (const k of ['density', 'geo', 'relief']) ip[k].then(im => { IMG[k] = im; req(); });
     buildSearch(); req();
@@ -189,30 +202,34 @@ const freqW = n => 1.2 + Math.log2(1 + n) * .75;
 const TRAINP = new Path2D('M-4-6h8a1 1 0 0 1 1 1v8l-1.5 1H-3.5L-5 3v-8a1 1 0 0 1 1-1zM-3.4-4.4v3.6h6.8v-3.6zM-4 6.8l1.6-2.4h1.6L-2.4 6.8zM4 6.8L2.4 4.4H.8l1.6 2.4z');
 const roadAlpha = () => { const k = view.k; return st.type === 'sat' ? Math.max(.42, Math.min(1, 1 - (k - 5) / 28)) : Math.max(.55, Math.min(1, 1 - (k - 14) / 70)); };
 const SHC = { A: ['#1f5fd1', '#fff'], N: ['#c8322b', '#fff'], R: ['#f2c230', '#000'], P: ['#f2f2f2', '#000'] };
-const SHK = { A: 2.2, N: 3.5, R: 7, P: 14 };
+const SHK = { A: 3, N: 5, R: 10, P: 20 };
 
-// ===== Mapbox satellite underlay (GitHub build only). Falls back to the bundled 10 m imagery if Mapbox cannot load. =====
+// ===== Mapbox satellite underlay. Loads only where the page may reach api.mapbox.com (GitHub site); inside a Claude artifact it fails quietly and the bundled Sentinel-2 imagery is used. =====
 const MBTOKEN = 'pk.eyJ1IjoiZ25hd2VkIiwiYSI6ImNteDV1aDVxMDBicXIyenBueTFrdTdnNjAifQ.yIcdRcW2Crie6Gql6njnTw', MBVER = 'v3.9.0';
-let MB = null, mbReady = false, mbFail = false, mbBusy = false;
+let MB = null, mbReady = false, mbFail = /claude(usercontent)?\.(ai|com)$/.test(location.hostname), mbBusy = false;
 function mbInit() {
   if (MB || mbBusy || mbFail) return; mbBusy = true;
   const bad = () => { mbFail = true; mbReady = false; mbBusy = false; $('mb').classList.remove('on'); req(); };
   if (!navigator.onLine) { bad(); return; }
   const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = `https://api.mapbox.com/mapbox-gl-js/${MBVER}/mapbox-gl.css`; document.head.appendChild(css);
-  const sc = document.createElement('script'); sc.src = `https://api.mapbox.com/mapbox-gl-js/${MBVER}/mapbox-gl.js`; sc.onerror = bad;
+  const sc = document.createElement('script'); sc.src = `https://api.mapbox.com/mapbox-gl-js/${MBVER}/mapbox-gl.js`; sc.onerror = bad; const to = setTimeout(() => { if (!mbReady) bad(); }, 12000);
   sc.onload = () => { try {
     mapboxgl.accessToken = MBTOKEN;
-    MB = new mapboxgl.Map({ container: 'mb', style: 'mapbox://styles/mapbox/satellite-v9', interactive: false, attributionControl: true, logoPosition: 'bottom-right', fadeDuration: 0, maxZoom: 24, renderWorldCopies: false, center: [-6, 31.5], zoom: 5, trackResize: false });
-    MB.on('load', () => { const cc = document.querySelector('#mb .mapboxgl-control-container'); if (cc) $('mbc').appendChild(cc); mbReady = true; mbBusy = false; req(); });
-    MB.on('error', e => { const s = e && e.error && e.error.status; if (s === 401 || s === 403 || !mbReady) bad(); });
+    MB = new mapboxgl.Map({ container: 'mb', style: 'mapbox://styles/mapbox/satellite-v9', interactive: false, attributionControl: true, logoPosition: 'bottom-right', fadeDuration: 0, maxZoom: 22, renderWorldCopies: false, center: [-6, 31.5], zoom: 5, trackResize: false });
+    MB.on('load', () => { clearTimeout(to); const cc = document.querySelector('#mb .mapboxgl-control-container'); if (cc) $('mbc').appendChild(cc); mbReady = true; mbBusy = false; req(); });
+    let nbad = 0; MB.on('error', e => { const er = e && e.error || {}, s = er.status, m = String(er.message || ''); if (s === 401 || s === 403 || /401|403|Forbidden|Unauthorized/i.test(m)) { if (++nbad >= 2 || !mbReady) bad(); } else if (!mbReady) bad(); });
   } catch (e) { bad(); } };
   document.head.appendChild(sc);
 }
-function mbSync() {
-  const wx = (W / 2 - view.x) / view.k, wy = (H / 2 - view.y) / view.k, [lon, lat] = unproj(wx, wy), P = D.proj;
-  const z = Math.log2(2 * Math.PI * P.scale * view.k / 512);
-  MB.resize(); MB.jumpTo({ center: [lon, lat], zoom: z });
-}
+let mbLast = '';
+function mbSync() { const wx = (W / 2 - view.x) / view.k, wy = (H / 2 - view.y) / view.k, [lon, lat] = unproj(wx, wy), z = Math.log2(2 * Math.PI * D.proj.scale * view.k / 512), key = W + 'x' + H + ':' + lon.toFixed(7) + ',' + lat.toFixed(7) + ',' + z.toFixed(4);
+  if (key === mbLast) return; mbLast = key; const c = MB.getCanvas(); if (c.width !== Math.round(W * devicePixelRatio) || c.height !== Math.round(H * devicePixelRatio)) MB.resize(); MB.jumpTo({ center: [lon, lat], zoom: z }); }
+// hypsometric elevation tint (built once from the elevation grid)
+const ELEVC = [[-100, [74, 140, 92]], [200, [96, 160, 98]], [500, [148, 176, 104]], [900, [204, 190, 120]], [1400, [196, 150, 92]], [2000, [160, 108, 74]], [2700, [128, 96, 86]], [3300, [210, 205, 205]], [4200, [255, 255, 255]]];
+function buildElev() { const q = Q.el; if (!q || IMG.elev) return; const c = document.createElement('canvas'); c.width = q.w; c.height = q.h; const g = c.getContext('2d'), im = g.createImageData(q.w, q.h), o = im.data;
+  for (let i = 0; i < q.w * q.h; i++) { const j = i * 4; if (!q.d[j + 3]) continue; const e = q.d[j] * 256 + q.d[j + 1] - 500; let k = 1; while (k < ELEVC.length - 1 && ELEVC[k][0] < e) k++; const [e0, c0] = ELEVC[k - 1], [e1, c1] = ELEVC[k], t = Math.max(0, Math.min(1, (e - e0) / (e1 - e0)));
+    o[j] = c0[0] + (c1[0] - c0[0]) * t; o[j + 1] = c0[1] + (c1[1] - c0[1]) * t; o[j + 2] = c0[2] + (c1[2] - c0[2]) * t; o[j + 3] = 255; }
+  g.putImageData(im, 0, 0); IMG.elev = c; req(); }
 let naT = 0;
 function draw() {
   if (!D) return; const k = view.k, sat = st.type === 'sat'; hits = [];
@@ -225,10 +242,12 @@ function draw() {
   else if (sat) { const vb = VB(), lv = [8]; if (k >= 6) lv.push(11); if (k >= 20) lv.push(13); if (k >= 48) lv.push(14); ctx.save(); ctx.clip(P2.country); ctx.imageSmoothingQuality = 'high';
     const fade = Math.min(1, Math.max(0, (k - kMin() * .9) / (kMin() * .5))); ctx.globalAlpha = .55 + .45 * fade;
     for (const z of lv) for (const s of D.sat) { if (s.z !== z || s.x0 > vb[2] || s.x1 < vb[0] || s.y0 > vb[3] || s.y1 < vb[1]) continue; const im = getSat(s); if (im.complete && im.naturalWidth) ctx.drawImage(im, s.x0, s.y0, s.x1 - s.x0, s.y1 - s.y0); }
-    ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect(-500, -500, 2000, 2200); ctx.restore(); }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.fillRect(-500, -500, 2000, 2200); ctx.globalCompositeOperation = 'source-over'; ctx.restore(); }
   ctx.save(); ctx.clip(P2.country);
-  if (st.base.relief && IMG.relief && k < 11) { ctx.globalAlpha = (sat ? .3 : .75) * Math.min(1, Math.max(0, (11 - k) / 6)); ctx.drawImage(IMG.relief, 0, 0, 1000, 1150); ctx.globalAlpha = 1; }
-  if (st.base.geo && IMG.geo) { ctx.globalAlpha = sat ? .5 : .8; ctx.drawImage(IMG.geo, 0, 0, 1000, 1150); ctx.globalAlpha = 1; }
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  if (st.base.elev && IMG.elev) { ctx.globalAlpha = sat ? .55 : .9; ctx.drawImage(IMG.elev, 0, 0, 1000, 1150); ctx.globalAlpha = 1; } else if (st.base.elev) buildElev();
+  if (st.base.relief && IMG.relief && k < 11) { ctx.globalAlpha = (sat ? .16 : .75) * Math.min(1, Math.max(0, (11 - k) / 6)); ctx.drawImage(IMG.relief, 0, 0, 1000, 1150); ctx.globalAlpha = 1; }
+  if (st.base.geo && IMG.geo) { const fz = Math.max(.35, Math.min(1, 1 - (k - 14) / 40)); ctx.globalAlpha = (sat ? .42 : .8) * fz; ctx.drawImage(IMG.geo, 0, 0, 1000, 1150); ctx.globalAlpha = 1; }
   if (st.base.density && IMG.density) { ctx.globalAlpha = sat ? .85 : .9; if (sat) { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(-500, -500, 2000, 2200); } ctx.drawImage(IMG.density, 0, 0, 1000, 1150); ctx.globalAlpha = 1; }
   ctx.restore();
   ctx.fillStyle = 'rgba(6,8,12,.82)'; ctx.fill(P2.ws);
@@ -246,15 +265,12 @@ function draw() {
     if (st.svc.tram && k >= 6) { if (L1) strokeClass(L1, LN.L1, 'tram', C.purple, 3, null); else loadL1(); }
     if (st.svc.citybus && k >= 12) { if (L1) strokeClass(L1, LN.L1, 'bus', C.green, 1.3, null); else loadL1(); } }
   for (const name in overlays) for (const o of overlays[name]) geoLine(o.geo, o.c, o.w || 4, { dash: o.dash, alpha: o.alpha ?? 1, glow: o.glow });
-  if (st.base.itin) { const pts = D.route.map(r => r.xy); ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.strokeStyle = 'rgba(255,55,95,.22)'; ctx.lineWidth = 6 / k; ctx.stroke(); ctx.strokeStyle = C.pink; ctx.lineWidth = 1.8 / k; ctx.setLineDash([7 / k, 6 / k]); ctx.stroke(); ctx.setLineDash([]); }
+  if (selRegion) { ctx.fillStyle = 'rgba(100,210,255,.12)'; ctx.fill(selRegion.p); ctx.strokeStyle = 'rgba(100,210,255,.9)'; ctx.lineWidth = 2.2 / k; ctx.stroke(selRegion.p); }
   if (selOutline) { ctx.beginPath(); for (const ring of selOutline.p) { ctx.moveTo(ring[0][0], ring[0][1]); for (let i = 1; i < ring.length; i++) ctx.lineTo(ring[i][0], ring[i][1]); ctx.closePath(); }
     ctx.fillStyle = 'rgba(100,210,255,.25)'; ctx.fill('evenodd'); ctx.strokeStyle = C.cyan; ctx.lineWidth = 2.8 / k; ctx.stroke();
     const b = selOutline.b; if ((b[2] - b[0]) * k < 36) { ctx.beginPath(); ctx.arc((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 24 / k, 0, 7); ctx.setLineDash([4 / k, 3 / k]); ctx.lineWidth = 2 / k; ctx.stroke(); ctx.setLineDash([]); } }
   // ---------- screen space ----------
   setScreen(); const labels = [], vb = VB(), pad = 30 / k, inV = (x, y) => x > vb[0] - pad && x < vb[2] + pad && y > vb[1] - pad && y < vb[3] + pad;
-  // train glyphs along services
-  if (TR && st.master.svc && k >= 5) for (const t of TR.trains) { const hs = t.kind === 'hs'; if (hs ? !st.svc.boraq : !st.svc.intercity) continue; let acc = 0, last = null; const step = 170;
-    for (const p of t.geo) { const s = W2S(p[0], p[1]); if (last) { acc += Math.hypot(s[0] - last[0], s[1] - last[1]); if (acc > step && s[0] > -10 && s[1] > -10 && s[0] < W + 10 && s[1] < H + 10) { acc = 0; ctx.beginPath(); ctx.arc(s[0], s[1], 7.5, 0, 7); ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = hs ? C.cyan : '#d8c8ff'; ctx.stroke(); ctx.save(); ctx.translate(s[0], s[1]); ctx.scale(.8, .8); ctx.fillStyle = hs ? C.cyan : '#d8c8ff'; ctx.fill(TRAINP); ctx.restore(); } } last = s; } }
   if (st.base.georg && k < 9) for (const g of GEO_LABELS) { if (!inV(g.x, g.y)) continue; const [sx, sy] = W2S(g.x, g.y); labels.push({ x: sx, y: sy, t: g[0], pr: 9, fs: 11 + Math.min(3, k / 2), fw: 600, col: { mtn: 'rgba(220,180,140,.75)', erg: 'rgba(255,200,110,.8)', reg: 'rgba(220,190,150,.6)', oasis: 'rgba(120,230,160,.75)', plain: 'rgba(200,220,150,.55)' }[g[3]], c: 1, it: 1 }); }
   if (k < 6) { const [sx, sy] = W2S(330, 760); if (sx > -200 && sx < W + 200) labels.push({ x: sx, y: sy, t: 'Western Sahara · not covered', pr: 1, fs: 11.5, fw: 600, col: 'rgba(235,235,245,.3)', c: 1 }); }
   // shields + street names
@@ -267,7 +283,7 @@ function draw() {
     badge(sx, sy, r, cfg[1], emo(q, kind), isS); const h = { x: sx, y: sy, r: r + 5, o: q, t: 'o' }; hits.push(h);
     if ((k > cfg[2] * 1.8 && q[3].n) || isS) labels.push({ x: sx, y: sy, t: q[3].n || cfg[0], pr: isS ? 0 : 8, fs: 11, col: cfg[1], dx: r + 4, hit: h }); } }
   if (st.master.svc && st.svc.air) for (const a of D.airports) { if (unproj(...a.xy)[1] < 27.6667) continue; const [sx, sy] = W2S(...a.xy); badge(sx, sy, 10, '#e5e5ea', '✈️', sel && sel.o === a); const h = { x: sx, y: sy, r: 14, o: a, t: 'a' }; hits.push(h); if (k > 1.2) labels.push({ x: sx, y: sy, t: a.code, pr: 3, fs: 11, col: '#e5e5ea', dx: 13, hit: h }); }
-  if (TR && st.master.svc && st.svc.intercity && k >= 2.2) for (const s of Object.values(TR.stations)) { const [sx, sy] = W2S(...s.xy); if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue; ctx.beginPath(); ctx.arc(sx, sy, 5, 0, 7); ctx.fillStyle = '#000'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#d8c8ff'; ctx.stroke(); const h = { x: sx, y: sy, r: 10, o: s, t: 's' }; hits.push(h); if (k > 5) labels.push({ x: sx, y: sy, t: s.n, pr: 5, fs: 10.5, col: '#d8c8ff', dx: 8, hit: h }); }
+  if (TR && st.master.svc && st.svc.intercity && k >= 2.2) for (const s of Object.values(TR.stations)) { const [sx, sy] = W2S(...s.xy); if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue; const big = k > 5, rr = big ? 9 : 5; ctx.beginPath(); ctx.arc(sx, sy, rr, 0, 7); ctx.fillStyle = 'rgba(10,10,14,.9)'; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = '#d8c8ff'; ctx.stroke(); if (big) { ctx.save(); ctx.translate(sx, sy); ctx.scale(.95, .95); ctx.fillStyle = '#d8c8ff'; ctx.fill(TRAINP); ctx.restore(); } const h = { x: sx, y: sy, r: rr + 6, o: s, t: 's' }; hits.push(h); if (k > 5) labels.push({ x: sx, y: sy, t: s.n, pr: 5, fs: 11, col: '#d8c8ff', dx: rr + 4, hit: h }); }
   if (st.master.cats) for (const p of D.pois) { if (!st.cats[p.cat]) continue; const mk = p.kind === 'museum' ? 11 : p.urban ? 4.5 : 0, isS = sel && sel.o === p; if ((k < mk && !isS) || !inV(p.x, p.y)) continue; const [sx, sy] = W2S(p.x, p.y), r = isS ? 14 : 11.5;
     badge(sx, sy, r, CATS[p.cat][1], CATS[p.cat][2], isS, p.kind === 'museum'); const h = { x: sx, y: sy, r: r + 5, o: p, t: 'p' }; hits.push(h);
     if (k > (p.urban ? 16 : 3.2) || isS) labels.push({ x: sx, y: sy, t: p.name, pr: isS ? 0 : 4, fs: 12, col: CATS[p.cat][1], dx: r + 5, hit: h }); }
@@ -278,13 +294,10 @@ function draw() {
     const h = { x: sx, y: sy, r: r + 6, o: c, t: 'c' }; hits.push(h); const lk = c.tier === 1 ? 0 : c.tier === 2 ? 1.7 : c.tier === 3 ? 5 : 6.5;
     if (k >= lk || isS) labels.push({ x: sx, y: sy, t: c.name, pr: isS ? 0 : c.capital ? .5 : c.tier, fs: [0, 15, 13, 12, 11.5][c.tier], fw: [0, 700, 600, 600, 500][c.tier], col: '#fff', dx: r + 5, hit: h }); } }
   for (const name in overlays) for (const o of overlays[name]) if (o.pts) o.pts.forEach((p, i) => { const [sx, sy] = W2S(p[0], p[1]); ctx.beginPath(); ctx.arc(sx, sy, 9, 0, 7); ctx.fillStyle = o.c; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.stroke(); ctx.fillStyle = '#000'; ctx.font = '700 10px -apple-system,Inter,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.lab ? o.lab[i] : i + 1, sx, sy + .5); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; });
-  if (st.base.itin) { let n = 0; D.route.forEach((r, i) => { if (i === D.route.length - 1) return; const s = r.nights > 0; if (s) n++; const [sx, sy] = W2S(...r.xy); ctx.beginPath(); ctx.arc(sx, sy, s ? 9 : 4, 0, 7); ctx.fillStyle = s ? C.pink : '#000'; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = s ? '#fff' : C.pink; ctx.stroke();
-    if (s) { ctx.fillStyle = '#fff'; ctx.font = '700 10.5px -apple-system,Inter,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(n, sx, sy + .5); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; }
-    hits.push({ x: sx, y: sy, r: 12, o: { ...r, n: s ? n : null }, t: 'r' }); }); }
-  labels.sort((a, b) => a.pr - b.pr); const placed = [];
+  labels.sort((a, b) => a.pr - b.pr); const placed = [], shSeen = {}; let shN = 0;
   for (const L of labels) { const t = clean(L.t); if (!t) continue;
     if (L.shield) { ctx.font = `700 ${L.fs}px -apple-system,Inter,sans-serif`; const w = ctx.measureText(t).width + 9, h = 15, x = L.x - w / 2, y = L.y - h / 2, bx = [x - 2, y - 2, x + w + 2, y + h + 2];
-      if (placed.some(q => bx[0] < q[2] && bx[2] > q[0] && bx[1] < q[3] && bx[3] > q[1])) continue; placed.push(bx); const [bg, fg] = SHC[L.shield];
+      if (placed.some(q => bx[0] < q[2] && bx[2] > q[0] && bx[1] < q[3] && bx[3] > q[1])) continue; const seen = shSeen[t] || (shSeen[t] = []); if (seen.some(p => Math.hypot(p[0] - L.x, p[1] - L.y) < 260)) continue; if (shN++ > 26) continue; seen.push([L.x, L.y]); placed.push(bx); const [bg, fg] = SHC[L.shield];
       ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, 4) : ctx.rect(x, y, w, h); ctx.fillStyle = bg; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke(); ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, L.x, L.y + .5); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; continue; }
     ctx.font = `${L.it ? 'italic ' : ''}${L.fw || 500} ${L.fs}px -apple-system,BlinkMacSystemFont,Inter,sans-serif`; const w = ctx.measureText(t).width;
     if (L.rot) { const c = Math.abs(Math.cos(L.rot)), s = Math.abs(Math.sin(L.rot)), bw = w * c + L.fs * s, bh = w * s + L.fs * c, bx = [L.x - bw / 2, L.y - bh / 2, L.x + bw / 2, L.y + bh / 2];
@@ -293,7 +306,9 @@ function draw() {
     if (placed.some(q => bx[0] < q[2] && bx[2] > q[0] && bx[1] < q[3] && bx[3] > q[1])) continue; placed.push(bx);
     ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,.9)'; ctx.lineJoin = 'round'; ctx.strokeText(t, x, y); ctx.fillStyle = L.col; ctx.fillText(t, x, y);
     if (L.hit) hits.push({ rect: bx, o: L.hit.o, t: L.hit.t, x: L.hit.x, y: L.hit.y }); }
-  const upk = D.unitsPerKm, km = (W * .08) / (k * upk), nice = [.05, .1, .2, .5, 1, 2, 5, 10, 20, 50, 100, 200].find(n => n >= km * .6) || 200; $('sbar').style.width = nice * upk * k + 'px'; $('scl').textContent = (nice < 1 ? nice * 1000 + ' m' : nice + ' km') + ` · ${k.toFixed(k < 10 ? 1 : 0)}×`;
+  if (measure && measure.pts.length) { const P = measure.pts.map(p => W2S(p[0], p[1])); ctx.beginPath(); P.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.stroke(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.setLineDash([7, 5]); ctx.stroke(); ctx.setLineDash([]);
+    let acc = 0; P.forEach((p, i) => { if (i) acc += mkm(measure.pts[i - 1], measure.pts[i]); ctx.beginPath(); ctx.arc(p[0], p[1], 5, 0, 7); ctx.fillStyle = i ? '#fff' : C.blue; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.stroke();
+      if (i) { const t = acc < 1 ? Math.round(acc * 1000) + ' m' : acc.toFixed(acc < 10 ? 2 : 1) + ' km'; ctx.font = '600 11.5px -apple-system,Inter,sans-serif'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,.9)'; ctx.strokeText(t, p[0] + 9, p[1] - 8); ctx.fillStyle = '#fff'; ctx.fillText(t, p[0] + 9, p[1] - 8); } }); }
   const now = performance.now(); if (now - naT > 250) { naT = now; markNA(); }
 }
 const emo = (q, kind) => { const d = q[3]; return OSUB[d.tt] || OSUB[d.am] || OSUB[d.sh] || OSMK[kind][3]; };
@@ -313,17 +328,20 @@ const llOf = h => { const o = h.o; if (h.t === 'o') { const [lon, lat] = unproj(
 const xyOf = h => { const o = h.o; return h.t === 'o' ? [o[0], o[1]] : (h.t === 'a' || h.t === 's' || h.t === 'r') ? o.xy : [o.x, o.y]; };
 const altOf = h => { if (h.t === 'c' && h.o.elev != null) return h.o.elev; if (h.t === 'o' && h.o[3].ele) return +h.o[3].ele; const ll = llOf(h); return ll ? elevAt(ll[0], ll[1]) : null; };
 const ft = m => m == null ? null : Math.round(m * 3.281);
-const onHover = (x, y) => { const h = hitAt(x, y), tip = $('tip');
+const mkm = (p, q) => { const [a, b] = unproj(p[0], p[1]), [c, d] = unproj(q[0], q[1]); return hav(a, b, c, d); };
+const onHover = (x, y) => { if (measure) { $('tip').style.display = 'none'; return; } const h = hitAt(x, y), tip = $('tip');
   if (h && h.t !== 'r') { const ll = llOf(h), el = altOf(h), cl = ll ? climAt(ll[0], ll[1], el) : null;
     tip.innerHTML = `<b>${esc(nameOf(h))}</b><span>${esc(kindOf(h))}</span><br><span>${el != null ? fmt(ft(Math.max(0, el))) + ' ft' : ''}${cl ? ` · Dec ${Math.round(cl.hi)}° / ${Math.round(cl.lo)}° · avg ${Math.round(cl.av)}°C` : ''}</span>`;
     tip.style.display = 'block'; tip.style.left = Math.min(x + 14, W - 280) + 'px'; tip.style.top = (y + 14) + 'px'; cv.style.cursor = 'pointer'; }
-  else if (h) { tip.innerHTML = `<b>${esc(h.o.name)}</b><span>${esc(h.o.when)}</span>`; tip.style.display = 'block'; tip.style.left = Math.min(x + 14, W - 280) + 'px'; tip.style.top = (y + 14) + 'px'; cv.style.cursor = 'pointer'; }
   else { tip.style.display = 'none'; cv.style.cursor = ''; } };
-const onTap = (x, y, pt) => { const now = performance.now(); if (pt !== 'mouse' && now - lastTap < 300) { zoomAnim(2, x, y); lastTap = 0; return; } lastTap = now;
+let tapN = 0;
+const onTap = (x, y, pt) => { const now = performance.now(); if (measure) { measure.pts.push([(x - view.x) / view.k, (y - view.y) / view.k]); measureUI(); req(); return; }
+  if (pt !== 'mouse') { tapN = now - lastTap < 320 ? tapN + 1 : 1; lastTap = now; if (tapN === 3) { home(); tapN = 0; return; } if (tapN === 2) { zoomAnim(2, x, y); return; } }
   const h = hitAt(x, y); if (h) { if (h.t === 'r') { const c = D.cities.find(c => h.o.name.startsWith(c.name.split(' ')[0])); if (c) { openSel({ t: 'c', o: c }); return; } } openSel(h); return; }
   const wx = (x - view.x) / view.k, wy = (y - view.y) / view.k;
   if (OUT && view.k > 8) { const f = outlineAt(wx, wy); if (f) { openSel({ t: 'f', o: f }); return; } } else if (view.k > 8) loadOut();
-  const r = regionAt(wx, wy); if (r && (st.base.density || st.base.regions || st.base.geo)) openSel({ t: 'g', o: r, wx, wy }); else if (innerWidth <= 760) closePanel(); };
+  if (sel) { closePanel(); return; } // first tap on empty map dismisses the open card (Apple Maps behaviour)
+  const r = regionAt(wx, wy); if (r) openSel({ t: 'g', o: r, wx, wy }); };
 
 // ================= outlines =================
 const inPoly = (x, y, ring) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i], [xj, yj] = ring[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
@@ -350,13 +368,17 @@ const cadRange = (a, b, per = '') => { const fx = TR ? TR.fx : 6.979; return `C$
 
 // ================= panel =================
 const scoreCol = n => n >= 75 ? C.green : n >= 62 ? C.yellow : C.red;
-const tile = (label, col, val, unit, sub, pct) => `<div class="tile"><div class="tl" style="color:${col}">${esc(label)}</div><div class="tv">${val}${unit ? `<small>${esc(unit)}</small>` : ''}</div>${sub ? `<div class="ts">${esc(sub)}</div>` : ''}${pct != null ? `<div class="bar"><i style="width:${Math.max(3, Math.min(100, pct))}%;background:${col}"></i></div>` : ''}</div>`;
-const act = (href, icon, label, p) => `<a class="act${p ? ' p' : ''}" href="${href}" target="_blank" rel="noopener">${icon || ''}${esc(label)}</a>`;
+const LAYIC = '<svg class="lay" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>';
+// lay = state path the tile switches on the map (population → density map, altitude → elevation map, landscape → zones)
+const tile = (label, col, val, unit, sub, pct, lay) => { const inner = `<div class="tl" style="color:${col}">${esc(label)}</div><div class="tv">${val}${unit ? `<small>${esc(unit)}</small>` : ''}</div>${sub ? `<div class="ts">${esc(sub)}</div>` : ''}${pct != null ? `<div class="bar"><i style="width:${Math.max(3, Math.min(100, pct))}%;background:${col}"></i></div>` : ''}`;
+  return lay ? `<button class="tile" data-tl="${lay}" aria-pressed="${!!getP(lay)}" title="Show or hide this layer on the map">${LAYIC}${inner}</button>` : `<div class="tile">${inner}</div>`; };
+const act = (href, icon, label, p) => `<a class="act${p === 1 ? ' p' : p ? ' ' + p : ''}" href="${href}" target="_blank" rel="noopener">${icon || ''}${esc(label)}</a>`;
+const yt = q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
 const galKey = h => h.t === 'c' ? 'c:' + h.o.name : h.t === 'p' ? 'p:' + h.o.name : h.t === 's' ? 's:' + h.o.n : h.t === 'a' ? 'a:' + h.o.code : null;
 // Gallery photos ship as base64 packs (gp/NN.json) to stay under the artifact file cap; resolved to blob URLs on demand.
 const GPK = new Map(), GURL = new Map(), GBLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 function gsrc(f) { if (!/^g\/\d\d_/.test(f)) return `src="${esc(f)}"`; const u = GURL.get(f); return u ? `src="${u}"` : `data-gp="${esc(f)}" src="${GBLANK}"`; }
-function gpack(n) { let p = GPK.get(n); if (!p) { p = fetch(`gp-${n}.json`).then(r => r.json()).then(d => { for (const [k, b] of Object.entries(d)) { const s = atob(b), u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i); GURL.set(k, URL.createObjectURL(new Blob([u8], { type: 'image/jpeg' }))); } }).catch(() => GPK.delete(n)); GPK.set(n, p); } return p; }
+function gpack(n) { let p = GPK.get(n); if (!p) { p = fetch(`gp/${n}.json`).then(r => r.json()).then(d => { for (const [k, b] of Object.entries(d)) { const s = atob(b), u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i); GURL.set(k, URL.createObjectURL(new Blob([u8], { type: 'image/jpeg' }))); } }).catch(() => GPK.delete(n)); GPK.set(n, p); } return p; }
 function ghydrate(root) { const imgs = (root || document).querySelectorAll('img[data-gp]'); for (const im of imgs) { const f = im.dataset.gp; const u = GURL.get(f); if (u) { im.src = u; im.removeAttribute("data-gp"); continue; } gpack(f.slice(2, 4)).then(() => { const v = GURL.get(f); if (v && im.dataset.gp === f) { im.src = v; im.removeAttribute("data-gp"); } }); } }
 new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.matches && n.matches('img[data-gp]')) ghydrate(n.parentNode); else if (n.querySelector && n.querySelector('img[data-gp]')) ghydrate(n); } }).observe(document.documentElement, { childList: true, subtree: true });
 function gallery(h) { const k = galKey(h), g = k && GAL[k]; let ph = g ? g.ph : []; if (!ph.length && k && PH[k]) ph = [{ f: PH[k].f, by: PH[k].by, lic: PH[k].lic, src: PH[k].src }]; if (!ph.length) return '';
@@ -393,18 +415,21 @@ const layerToggle = h => { let lab, on, fn; const o = h.o;
   else if (h.t === 's') { lab = 'Intercity trains + stations'; on = st.svc.intercity; fn = () => { st.svc.intercity = on ? 0 : 1; }; }
   else if (h.t === 'a') { lab = 'Airports'; on = st.svc.air; fn = () => { st.svc.air = on ? 0 : 1; }; }
   else return ''; APP._lt = fn; return `<div class="lt"><span>Show <b>${esc(lab)}</b> on map</span><button class="sw2" role="switch" aria-checked="${!!on}" data-lt aria-label="Toggle ${esc(lab)}"></button></div>`; };
-async function openSel(h) { sel = h; const p = $('panel'); let html = ''; const o = h.o; selOutline = null; if (!$('side').classList.contains('on')) {} $('side').classList.remove('on');
-  const ll = llOf(h), el = h.t === 'g' ? null : altOf(h), hdr = (title, kick) => `<div class="ph"><div><h1>${esc(title)}</h1><div class="kicker">${kick}</div></div><button class="x" data-close aria-label="Close">${SVG.x}</button></div>`;
-  const altTile = el != null ? tile('Altitude', C.indigo, fmt(ft(Math.max(0, el))), 'ft', `${fmt(Math.max(0, el))} m`, Math.max(0, el) / 2400 * 100) : '';
-  const acts = (q, extra = '') => ll ? `<div class="acts">${act(gm(q), SVG.pin, 'Maps', 1)}${act(gdir(ll[0], ll[1]), SVG.dir, 'Directions')}${act(gpin(ll[0], ll[1]), '', 'Exact pin')}${extra}</div>` : '';
+async function openSel(h, opts = {}) { if (page !== 'map') { fromPage = page; setPage('map'); } else if (!opts.keepBack) fromPage = null;
+  sel = h; const p = $('panel'); let html = ''; const o = h.o; selOutline = null; selRegion = null; if (st.ui.lcol) { st.ui.lcol = 0; save(); applyBody(); }
+  const ll = llOf(h), el = h.t === 'g' ? null : altOf(h), hdr = (title, kick) => `${back}<div class="ph"><div><h1>${esc(title)}</h1><div class="kicker">${kick}</div></div><button class="x" data-close aria-label="Close">${SVG.x}</button></div>`;
+  const altTile = el != null ? tile('Altitude', C.indigo, fmt(ft(Math.max(0, el))), 'ft', `${fmt(Math.max(0, el))} m`, Math.max(0, el) / 2400 * 100, 'base.elev') : '';
+  const ytq = h.t === 'g' ? o.name + ' Morocco' : nameOf(h) + ' Morocco';
+  const acts = (q, extra = '') => ll ? `<div class="acts"><button class="act p" data-dir>${SVG.dir}Directions</button>${act(gm(q), SVG.pin, 'Google Maps')}${act(yt(ytq), SVG.play, 'YouTube', 'yt')}${extra}${act(gpin(ll[0], ll[1]), '', 'Exact pin')}</div>` : '';
+  const back = fromPage && fromPage !== 'map' ? `<button class="back" data-back>${SVG.chevL}${esc(PAGEN[fromPage] || 'Back')}</button>` : '';
   if (h.t === 'c') { const c = o, hot = D.hotels[c.name], dates = STAYD[c.name], sc = c.sc, sn = sun(c.lat, c.lon), g = GAL['c:' + c.name], art = (g && g.art) || (PH['c:' + c.name] && PH['c:' + c.name].article) || wiki(c.name);
     const desc = [c.known && `<b>Known for</b> ${esc(c.known)}.`, c.vibe && `<b>Vibe</b> ${esc(c.vibe)}.`, c.note && esc(c.note), c.caution && c.caution !== '—' && `<b>Watch for</b> ${esc(c.caution)}.`].filter(Boolean).join(' ');
     html = gallery(h) + `<div class="pin">${hdr(c.name, `${esc(TIERS[c.tier].replace(/ \(.*/, ''))}${c.region ? ' · ' + esc(c.region) : ''}${c.capital ? ' · Capital' : ''}`)}${descBlock(desc)}
-    <div class="tiles">${c.pop ? tile('Population', C.blue, fmt(c.pop), '', `#${c.rank} of ${D.popCount} towns`, Math.log10(c.pop) / 6.6 * 100) : ''}${altTile}${climTiles(c.lat, c.lon, el)}
+    <div class="tiles">${c.pop ? tile('Population', C.blue, fmt(c.pop), '', `#${c.rank} of ${D.popCount} towns`, Math.log10(c.pop) / 6.6 * 100, 'base.density') : ''}${altTile}${(() => { const lc = lcAt(c.x, c.y); return lc ? tile('Landscape', C.green, esc(LCN[lc.a].split(' (')[0]), '', lc.b && lc.s < 85 ? 'edging into ' + LCN[lc.b].split(' (')[0].toLowerCase() : 'around the town', null, 'base.geo') : ''; })()}${climTiles(c.lat, c.lon, el)}
     ${tile('Daylight, Dec 21', C.yellow, sn.day.toFixed(1), 'h', `sunrise ${sn.rise} · sunset ${sn.set}`, sn.day / 14 * 100)}${c.eng ? tile('English', scoreCol(c.eng[0]), c.eng[0], '/100', c.eng[1], c.eng[0]) : ''}
     ${c.room ? tile('Twin room', c.room >= 100 ? C.red : c.room >= 75 ? C.yellow : C.green, money(c.room * TR.fx).split(' ·')[0], '/night', 'mid-range estimate', c.room / 150 * 100) : ''}${c.crowd ? tile('Holiday crowds', [0, C.green, C.yellow, C.red][c.crowd], ['', 'Quiet', 'Busy', 'Peak'][c.crowd], '', 'Dec 24 – Jan 1', c.crowd / 3 * 100) : ''}</div>
     ${acts(c.name + ', Morocco', act(art, SVG.ext, 'Wikipedia') + act(bookingURL(c.name + ', Morocco', dates), SVG.ext, 'Hotels < C$50') + act(gsearch(c.name + ' Morocco reddit'), SVG.ext, 'Reddit'))}
-    ${sec('scores', 'Scores', sc ? `<div class="card">${CH.radar([{ l: 'Safety', v: sc.safety }, { l: 'Clean', v: sc.clean }, { l: 'Getting around', v: sc.around }, { l: 'English', v: sc.english }, { l: 'OK at night', v: sc.night }, { l: 'Low hassle', v: 100 - sc.hassle }], { c: scoreCol(sc.safety) })}<div class="src">Judgement scores 0-100 from your sheet (hassle inverted).</div></div>` : '')}
+    ${sec('scores', 'Scores', sc ? `<div class="card">${CH.radar([{ l: 'Safety', v: sc.safety }, { l: 'Clean', v: sc.clean }, { l: 'Getting around', v: sc.around }, { l: 'English', v: sc.english }, { l: 'OK at night', v: sc.night }, { l: 'Low hassle', v: 100 - sc.hassle }], { c: scoreCol(sc.safety) })}<div class="src">Judgement scores 0-100 (hassle inverted).</div></div>` : '')}
     ${sec('stay', 'Where to stay · 2 adults, 1 room', (hot ? `<div class="card">${CH.ranges([{ l: 'Budget', a: hot.b[0], b: hot.b[1], c: C.green, s: cadRange(hot.b[0], hot.b[1]).split(' ·')[0] }, { l: 'Mid-range', a: hot.m[0], b: hot.m[1], c: C.yellow, s: cadRange(hot.m[0], hot.m[1]).split(' ·')[0] }, { l: 'Upscale', a: hot.u[0], b: hot.u[1], c: C.orange, s: cadRange(hot.u[0], hot.u[1]).split(' ·')[0] }], { lw: 80 })}${st.cur === 'BOTH' ? `<div class="src">MAD: ${fmt(hot.b[0] * TR.fx)}–${fmt(hot.b[1] * TR.fx)} · ${fmt(hot.m[0] * TR.fx)}–${fmt(hot.m[1] * TR.fx)} · ${fmt(hot.u[0] * TR.fx)}–${fmt(hot.u[1] * TR.fx)}</div>` : ''}${hot.note ? `<p class="src" style="color:#ffd60a">${esc(hot.note)}</p>` : ''}<div class="src">Researched estimate per night: ${hot.src.map(s => `<a href="${esc(s[1])}" target="_blank" rel="noopener">${esc(s[0])}</a>`).join(' · ')}</div></div>` : c.room ? `<p>Mid-range twin about <b>${money(c.room * TR.fx)}</b>/night (sheet estimate).</p>` : '') + bookLinks(c.name.replace(' village', ''), dates))}
     ${sec('trans', 'Getting here and away', transportHere(c))}${sec('food', 'Food', foodFor(c))}${sec('rev', 'Reviews and tips', reddit(c.name) + '<p class="src">Reviews open in Google, Reddit or Tripadvisor; I can\'t embed them.</p>')}
     ${sec('car', 'Car rental nearby', '<div id="ncar"><p class="src">Loading…</p></div>')}${sec('near', 'Nearby', '<div id="nmisc"></div>')}${layerToggle(h)}</div>`; }
@@ -416,45 +441,44 @@ async function openSel(h) { sel = h; const p = $('panel'); let html = ''; const 
     ${sec('rev', 'Reviews and tips', reddit(q.name))}${sec('near', 'Nearby', '<div id="nmisc"></div>')}${layerToggle(h)}</div>`; }
   else if (h.t === 'o') { const q = o, kind = PT.kinds[q[2]], d = q[3], cfg = OSMK[kind], nm = d.n || cfg[0], city = nearestCity(q[0], q[1]);
     html = `<div class="pin">${hdr(nm, `${esc(cfg[0])}${city ? ' · near ' + esc(city.name) : ''}`)}
-    <div class="tiles">${altTile}${climTiles(ll[0], ll[1], el)}${d.s ? tile('Stars', C.yellow, esc(d.s), '★', '', null) : ''}${d.cu ? tile('Cuisine', C.orange, esc(d.cu.replace(/_/g, ' ').split(';')[0]), '', esc(d.cu.replace(/_/g, ' ').split(';').slice(1).join(', ')), null) : ''}</div>
+    <div class="tiles">${kind === 'bus_station' ? tile('Intercity buses', C.green, TR.buses.filter(b => city && (norm(b.a).startsWith(norm(city.name).slice(0, 5)) || norm(b.b).startsWith(norm(city.name).slice(0, 5)))).length || '—', 'routes', city ? 'CTM / Supratours from ' + city.name : '', null, 'svc.bus') : kind === 'station' ? tile('Rail lines', C.cyan, 'Show', '', 'intercity trains on the map', null, 'svc.intercity') : ''}${altTile}${climTiles(ll[0], ll[1], el)}${d.s ? tile('Stars', C.yellow, esc(d.s), '★', '', null) : ''}${d.cu ? tile('Cuisine', C.orange, esc(d.cu.replace(/_/g, ' ').split(';')[0]), '', esc(d.cu.replace(/_/g, ' ').split(';').slice(1).join(', ')), null) : ''}</div>
     ${acts(nm + (city ? ', ' + city.name : '') + ', Morocco', (d.w ? act(d.w.startsWith('http') ? d.w : 'https://' + d.w, SVG.ext, 'Website') : '') + act(gm(nm + (city ? ' ' + city.name : '')), SVG.ext, 'Reviews + photos') + act(`https://commons.wikimedia.org/wiki/Special:Nearby#/coord/${ll[0].toFixed(5)},${ll[1].toFixed(5)}`, SVG.ext, 'Free photos nearby'))}
     ${sec('svc', 'Details', `<div class="card">${d.b || d.o ? `<div class="row"><span>Brand / operator</span><span>${esc(clean(d.b || d.o))}</span></div>` : ''}${d.tt ? `<div class="row"><span>Type</span><span>${esc(d.tt.replace('_', ' '))}</span></div>` : ''}${d.h ? `<div class="row"><span>Hours</span><span>${esc(d.h)}</span></div>` : ''}${d.p ? `<div class="row"><span>Phone</span><span><a href="tel:${esc(d.p.replace(/\s/g, ''))}">${esc(d.p)}</a></span></div>` : ''}<div class="row"><span>Coordinates</span><span>${ll[0].toFixed(5)}, ${ll[1].toFixed(5)}</span></div></div>`)}
     ${kind === 'car_rental' ? sec('car', 'Before you rent', `<div class="tiles">${tile('Brand', d.intl ? C.blue : C.yellow, d.intl ? 'International' : 'Local', '', d.intl ? 'known global brand' : 'check recent reviews', null)}${tile('Location', d.apt ? C.green : C.gray, d.apt ? d.apt + ' airport' : 'Town office', '', '', null)}${tile('Economy car, Dec', C.orange, money(TR.car.dayRate.economy_manual[1], { lo: TR.car.dayRate.economy_manual[0], per: '/day' }).split(' ·')[0], '', 'typical incl. basic cover', null)}${tile('Deposit hold', C.red, money(30000, { lo: 10000 }).split(' ·')[0], '', 'credit card, without full cover', null)}</div><ul style="padding-left:18px;margin:10px 0;font-size:12.5px;color:rgba(255,255,255,.86)">${TR.car.notes.slice(1).map(n => `<li>${esc(n)}</li>`).join('')}</ul>`) : ''}
     ${kind === 'stay' ? sec('book', 'Book', bookLinks(nm + (city ? ' ' + city.name : ''), city && STAYD[city.name])) : ''}${layerToggle(h)}</div>`; }
   else if (h.t === 'a' || h.t === 's') { const a = o, isS = h.t === 's', art = (GAL[galKey(h)] || {}).art;
-    html = gallery(h) + `<div class="pin">${hdr(isS ? a.n + ' station' : a.name + ' Airport', isS ? 'ONCF train station' : 'Airport · ' + esc(a.code))}<div class="tiles">${altTile}${climTiles(ll[0], ll[1], el)}</div>
+    const svcs = isS ? TR.trains.filter(t => t.stops.some(s => s[0] === a.n)) : [];
+    html = gallery(h) + `<div class="pin">${hdr(isS ? a.n + ' station' : a.name + ' Airport', isS ? 'ONCF train station' : 'Airport · ' + esc(a.code))}<div class="tiles">${isS ? tile('Trains', C.cyan, svcs.reduce((s, t) => s + t.perDay, 0), '/day', svcs.length + ' services stop here', null, 'svc.intercity') : tile('Airports layer', '#e5e5ea', st.svc.air ? 'Shown' : 'Hidden', '', 'tap to toggle', null, 'svc.air')}${altTile}${climTiles(ll[0], ll[1], el)}</div>
     ${acts((isS ? a.n + ' train station' : a.name + ' Airport') + ' Morocco', (isS ? act('https://www.oncf-voyages.ma/', SVG.ext, 'ONCF tickets') : '') + (art ? act(art, SVG.ext, 'Wikipedia') : ''))}
     ${isS ? sec('trans', 'Train services', TR.trains.filter(t => t.stops.some(s => s[0] === a.n)).map(t => `<div class="row"><span>${esc(t.name)}</span><span>${t.perDay}/day</span></div>`).join('')) : sec('car', 'Car rental at this airport', '<div id="ncar"></div>')}${layerToggle(h)}</div>`; }
   else if (h.t === 'g') { const r = o, rank = [...P2.regions].sort((a, b) => b.dens - a.dens).indexOf(r) + 1, dn = h.wx != null ? densAt(h.wx, h.wy) : null, lc = h.wx != null ? lcAt(h.wx, h.wy) : null, [lon, lat] = unproj(h.wx, h.wy), e2 = elevAt(lat, lon);
-    html = `<div class="pin">${hdr(r.name, 'Region')}<div class="tiles">${tile('Population', C.blue, fmt(r.pop), '', 'HCP 2024', null)}${tile('Average density', C.orange, r.dens.toFixed(r.dens < 10 ? 1 : 0), '/km²', 'rank ' + rank + ' of 10', null)}${dn != null ? tile('Density at this spot', C.pink, dn < 10 ? dn.toFixed(1) : fmt(dn), '/km²', 'WorldPop 2020, 1 km grid', null) : ''}${lc ? tile('Landscape here', C.green, esc(LCN[lc.a].split(' (')[0]), '', lc.b && lc.s < 85 ? `transition: ${lc.s}% → ${LCN[lc.b]}` : '', null) : ''}${e2 != null ? tile('Altitude here', C.indigo, fmt(ft(Math.max(0, e2))), 'ft', '', null) : ''}${climTiles(lat, lon, e2)}</div></div>`; }
+    selRegion = r; const big = D.cities.filter(c => c.region && norm(c.region).slice(0, 6) === norm(r.name).slice(0, 6)).sort((a, b) => (b.pop || 0) - (a.pop || 0)).slice(0, 6);
+    html = `<div class="pin">${hdr(r.name, 'Region · highlighted on the map')}<div class="tiles">${tile('Population', C.blue, fmt(r.pop), '', 'HCP 2024', null, 'base.density')}${tile('Average density', C.orange, r.dens.toFixed(r.dens < 10 ? 1 : 0), '/km²', 'rank ' + rank + ' of 10', null, 'base.density')}${dn != null ? tile('Density at this spot', C.pink, dn < 10 ? dn.toFixed(1) : fmt(dn), '/km²', 'WorldPop 2020, 1 km grid', null, 'base.density') : ''}${lc ? tile('Landscape here', C.green, esc(LCN[lc.a].split(' (')[0]), '', lc.b && lc.s < 85 ? `transition: ${lc.s}% → ${LCN[lc.b]}` : '', null, 'base.geo') : ''}${e2 != null ? tile('Altitude here', C.indigo, fmt(ft(Math.max(0, e2))), 'ft', '', null, 'base.elev') : ''}${climTiles(lat, lon, e2)}</div>
+    <div class="acts"><button class="act" data-fitreg>Zoom to region</button>${act(yt(r.name + ' Morocco travel'), SVG.play, 'YouTube', 'yt')}${act(wiki(r.name), SVG.ext, 'Wikipedia')}</div>
+    ${big.length ? `<h3 class="h3s">Main towns</h3><div class="near">${big.map(c => `<button data-city="${c.i}"><span>${esc(c.name)}</span><small>${c.pop ? fmt(c.pop) : ''}</small></button>`).join('')}</div>` : ''}</div>`; }
   else if (h.t === 'f') { const f = o, [lon, lat] = unproj(...f.p[0][0]);
     html = `<div class="pin">${hdr(clean(f.n) || 'Unnamed', `${esc((f.k.split(':')[1] || f.k).replace(/_/g, ' '))} · ${f.a < 1 ? fmt(f.a * 100) + ' ha' : f.a.toFixed(1) + ' km²'}`)}<div class="acts">${act(gm(clean(f.n) + ' Morocco'), SVG.pin, 'Maps', 1)}${act(gpin(lat, lon), '', 'Pin')}${f.n ? act(wiki(clean(f.n)), SVG.ext, 'Wikipedia') : ''}</div></div>`; selOutline = f; }
-  $('pbody').innerHTML = html; p.classList.add('on'); p.scrollTop = 0; req();
+  $('pbody').innerHTML = html; $('pbody').scrollTop = 0; req(); if (MOBILE()) sheetTo(h.t === 'g' ? 'peek' : 'half');
   if (h.t !== 'g' && h.t !== 'f') { const key = galKey(h) || (h.t === 'o' ? 'o:' + o.i : null); if (key) { st.ui.recent = [key, ...st.ui.recent.filter(x => x !== key)].slice(0, 8); save(); } }
   wireGallery(h); wirePanel(h);
   const [x, y] = xyOf(h);
   if (PT && $('ncar')) { const R = h.t === 'a' ? 4 : 25, cars = nearby(x, y, R, ['car_rental']); $('ncar').innerHTML = cars.length ? `<p class="src">${cars.length} agencies within ${R} km · ${cars.filter(c => c[1][3].intl).length} international brands · ${cars.filter(c => c[1][3].apt).length} at airports.</p>` + nearList(cars.sort((a, b) => (b[1][3].intl ? 1 : 0) - (a[1][3].intl ? 1 : 0) || (b[1][3].apt ? 1 : 0) - (a[1][3].apt ? 1 : 0) || a[0] - b[0]), 8) : '<p class="src">No agencies mapped nearby.</p>'; }
   if (PT && $('nmisc')) { const ks = ['stay', 'food', 'fuel', 'money', 'attraction', 'station', 'bus_station'], cnt = ks.map(k => [k, nearby(x, y, 5, [k]).length]).filter(a => a[1]);
     $('nmisc').innerHTML = cnt.length ? `<div class="card">${CH.hbars(cnt.map(([k, v]) => ({ l: OSMK[k][0].split(/ [+(]/)[0], v, c: OSMK[k][1] })), { lw: 150 })}<div class="src">Mapped within 5 km.</div></div>` + nearList(nearby(x, y, 15, ['station', 'bus_station', 'attraction']), 5) : '<p class="src">Nothing mapped within 5 km.</p>'; }
+  p.querySelectorAll('[data-city]').forEach(b => b.onclick = () => goTo({ t: 'c', o: D.cities[+b.dataset.city] }));
   p.querySelectorAll('[data-oi]').forEach(b => b.onclick = () => { const q = PT.pts[+b.dataset.oi], k = PT.kinds[q[2]]; st.osm[k] = 1; st.master.osm = 1; ui(); openSel({ t: 'o', o: q }); flyTo(q[0], q[1], Math.max(OSMK[k][2] * 1.4, 14)); });
-  if (innerWidth <= 760) p.classList.remove('full');
   if (h.t !== 'f' && h.t !== 'g' && h.t !== 'r') findOutline(h).then(f => { if (sel === h && f) { selOutline = f; req(); const a = p.querySelector('.acts'); if (a && !a.querySelector('[data-zo]')) { const bt = document.createElement('button'); bt.className = 'act'; bt.dataset.zo = 1; bt.textContent = `Outline · ${f.a < 1 ? fmt(f.a * 100) + ' ha' : f.a.toFixed(1) + ' km²'}`; bt.onclick = () => fit(f.b[0], f.b[1], f.b[2], f.b[3], 1); a.appendChild(bt); } } }); }
 function wirePanel(h) { const p = $('panel');
   p.querySelectorAll('[data-close]').forEach(b => b.onclick = closePanel);
+  p.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { const pg = fromPage; sel = null; selOutline = null; selRegion = null; fromPage = null; showPage(pg); });
+  p.querySelectorAll('[data-dir]').forEach(b => b.onclick = () => APP.planWith && APP.planWith('to', h, true));
+  p.querySelectorAll('[data-fitreg]').forEach(b => b.onclick = () => { const r = h.o, pts = D.cities.filter(c => c.region && norm(c.region).slice(0, 6) === norm(r.name).slice(0, 6)).map(c => [c.x, c.y]); if (pts.length) fitPts(pts); });
+  p.querySelectorAll('[data-tl]').forEach(b => b.onclick = () => { const lp = b.dataset.tl, on = !getP(lp); setP(lp, on ? 1 : 0); if (on && lp === 'base.density') st.base.elev = 0; if (on && lp === 'base.elev') { st.base.density = 0; buildElev(); } save(); ui(); req(); p.querySelectorAll('[data-tl]').forEach(x => x.setAttribute('aria-pressed', !!getP(x.dataset.tl))); });
   p.querySelectorAll('[data-plan]').forEach(b => b.onclick = () => APP.planWith && APP.planWith(b.dataset.plan, h));
   p.querySelectorAll('[data-desc]').forEach(b => b.onclick = () => { st.ui.desc = st.ui.desc ? 0 : 1; save(); p.querySelectorAll('.desc').forEach(d => d.classList.toggle('clamp', !st.ui.desc)); b.textContent = st.ui.desc ? 'Show less' : 'More'; });
   p.querySelectorAll('details.cs').forEach(d => d.addEventListener('toggle', () => { st.ui.open[d.dataset.sec] = d.open ? 1 : 0; save(); }));
   p.querySelectorAll('[data-lt]').forEach(b => b.onclick = () => { APP._lt && APP._lt(); save(); ui(); req(); b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'); }); }
-const closePanel = () => { sel = null; selOutline = null; req(); if (document.body.classList.contains('lpin') && innerWidth > 760) renderHome(); else $('panel').classList.remove('on', 'full'); };
-function renderHome() { if (!D || sel || !(document.body.classList.contains('lpin') && innerWidth > 760)) return; const rec = st.ui.recent.map(k => { const [t, ...r] = k.split(':'), n = r.join(':');
-    if (t === 'c') { const o = D.cities.find(c => c.name === n); return o && { t: 'c', o }; } if (t === 'p') { const o = D.pois.find(c => c.name === n); return o && { t: 'p', o }; } if (t === 's') { const o = TR && TR.stations[n]; return o && { t: 's', o }; } if (t === 'a') { const o = D.airports.find(a => a.code === n); return o && { t: 'a', o }; } if (t === 'o' && PT) { const o = PT.pts[+n]; return o && { t: 'o', o }; } return null; }).filter(Boolean);
-  $('pbody').innerHTML = `<div class="home"><p style="color:var(--sub);margin:4px 2px 0">Select anything on the map to see photos, stats and links here.</p>
-   <h3>Pages</h3>${[['plan', 'Get around', 'Compare train, bus, taxi and driving'], ['tours', 'Tours', 'Multi-day desert and mountain tours'], ['logistics', 'Logistics', 'Budget, money, data, safety, weather'], ['places', 'Places', 'Sortable stats for every town']].map(([p, t, s]) => `<button class="lnk" data-go="${p}"><span>${t}<small>${s}</small></span></button>`).join('')}
-   ${rec.length ? `<h3>Recently viewed</h3>${rec.map((h, i) => `<button class="lnk" data-rec="${i}"><span>${esc(nameOf(h))}<small>${esc(kindOf(h))}</small></span></button>`).join('')}` : ''}</div>`;
-  $('panel').classList.add('on'); $('pbody').querySelectorAll('[data-go]').forEach(b => b.onclick = () => showPage(b.dataset.go)); $('pbody').querySelectorAll('[data-rec]').forEach(b => b.onclick = () => goTo(rec[+b.dataset.rec])); }
-{ let sy = null; const hd = $('handle'), p = $('panel'); hd.addEventListener('pointerdown', e => { sy = e.clientY; hd.setPointerCapture(e.pointerId); });
-  hd.addEventListener('pointerup', e => { if (sy == null) return; const d = e.clientY - sy; sy = null; if (Math.abs(d) < 8) p.classList.toggle('full'); else if (d < 0) p.classList.add('full'); else if (p.classList.contains('full')) p.classList.remove('full'); else closePanel(); }); }
-
+const closePanel = () => { sel = null; selOutline = null; selRegion = null; req(); if (fromPage && fromPage !== 'map') { const pg = fromPage; fromPage = null; showPage(pg); return; } fromPage = null; if (MOBILE()) { st.ui.lcol = 1; applyBody(); settle(0); } renderHome(); };
 // ================= search =================
 let SIDX = [];
 const buildSearch = () => { if (!D) return; SIDX = [...D.cities.map(c => ({ n: c.name, s: TIERS[c.tier].replace(/ \(.*/, ''), e: '', h: { t: 'c', o: c }, r: 0 })), ...D.pois.map(p => ({ n: p.name, s: CATS[p.cat][0], e: CATS[p.cat][2], h: { t: 'p', o: p }, r: 1 })), ...D.airports.filter(a => unproj(...a.xy)[1] >= 27.6667).map(a => ({ n: a.name + ' Airport ' + a.code, s: 'Airport', e: '✈️', h: { t: 'a', o: a }, r: 1 }))];
@@ -464,21 +488,13 @@ const buildSearch = () => { if (!D) return; SIDX = [...D.cities.map(c => ({ n: c
 const searchIdx = q => { q = norm(q.trim()); if (q.length < 2) return []; return SIDX.filter(e => e.k.includes(q)).sort((a, b) => (a.k.startsWith(q) ? 0 : 1) - (b.k.startsWith(q) ? 0 : 1) || a.r - b.r || a.n.length - b.n.length).slice(0, 10); };
 const goTo = h => { const o = h.o; if (h.t === 'c') { st.tiers[o.tier] = 1; st.master.cities = 1; } else if (h.t === 'p') { st.cats[o.cat] = 1; st.master.cats = 1; } else if (h.t === 'o' && OSMK[PT.kinds[o[2]]]) { st.osm[PT.kinds[o[2]]] = 1; st.master.osm = 1; }
   const [x, y] = xyOf(h), z = h.t === 'c' ? [0, 6, 8, 12, 16][o.tier] : h.t === 'p' ? (o.urban ? 22 : 9) : h.t === 'o' ? (PT.kinds[o[2]] === 'place' ? 14 : Math.max(14, (OSMK[PT.kinds[o[2]]] || [0, 0, 10])[2] * 1.3)) : 10;
-  showPage('map'); ui(); openSel(h); flyTo(x, y, z); };
+  ui(); openSel(h); flyTo(x, y, z); };
 const acBox = (input, box, onPick) => { let cur = [], hl = -1; const render = () => { box.innerHTML = cur.length ? cur.map((e, i) => `<button data-i="${i}" class="${i === hl ? 'hl' : ''}"><span class="em">${e.e}</span><span>${esc(e.n)}<small>${esc(e.s)}</small></span></button>`).join('') : '<p style="padding:10px;margin:0;color:var(--sub)">No match</p>'; box.classList.add('on'); box.querySelectorAll('button').forEach(b => b.onmousedown = ev => { ev.preventDefault(); pick(cur[+b.dataset.i]); }); };
   const pick = e => { if (!e) return; box.classList.remove('on'); onPick(e); };
   input.addEventListener('input', () => { cur = searchIdx(input.value); hl = -1; if (input.value.trim().length < 2) { box.classList.remove('on'); return; } render(); });
   input.addEventListener('keydown', e => { if (e.key === 'ArrowDown') { hl = Math.min(cur.length - 1, hl + 1); render(); e.preventDefault(); } else if (e.key === 'ArrowUp') { hl = Math.max(0, hl - 1); render(); e.preventDefault(); } else if (e.key === 'Enter') pick(cur[Math.max(0, hl)]); else if (e.key === 'Escape') { box.classList.remove('on'); input.blur(); } });
   input.addEventListener('blur', () => setTimeout(() => box.classList.remove('on'), 150)); };
-acBox($('q'), $('res'), e => { $('q').value = ''; $('q').blur(); goTo(e.h); });
 
-// ================= chips: wheel + drag to scroll =================
-{ const ch = $('chips'); let dn = null, dragged = false;
-  ch.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); ch.scrollLeft += e.deltaY; } }, { passive: false });
-  ch.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; dn = { x: e.clientX, s: ch.scrollLeft }; dragged = false; });
-  addEventListener('pointermove', e => { if (!dn) return; const d = e.clientX - dn.x; if (Math.abs(d) > 4) { dragged = true; ch.scrollLeft = dn.s - d; } });
-  addEventListener('pointerup', () => { dn = null; setTimeout(() => dragged = false, 0); });
-  ch.addEventListener('click', e => { if (dragged) { e.stopPropagation(); e.preventDefault(); } }, true); }
 
 // ================= layers sheet + key =================
 const swLine = (c, w = 3, dash) => `<svg class="sw" viewBox="0 0 26 12"><line x1="2" y1="6" x2="24" y2="6" stroke="${c}" stroke-width="${w}" stroke-linecap="round" ${dash ? `stroke-dasharray="${dash}"` : ''}/></svg>`;
@@ -490,7 +506,7 @@ const swGrad = stops => `<svg class="sw" viewBox="0 0 26 12"><defs><linearGradie
 const DENS = ['#140a3c', '#32146e', '#781e8c', '#d23c6e', '#ff823c', '#ffc85a', '#fffac8'];
 // item model: [path, label, swatch, minK]
 const layerModel = () => [
-  ['base', 'Land', null, [['base.relief', 'Terrain relief (hill shading)', swGrad(['#000', '#777', '#fff'])], ['base.geo', 'Landscape zones', swGrad(['#d6b278', '#a88c5c', '#28824a', '#f0aa46'])], ['base.density', 'Population density', swGrad(DENS)], ['base.georg', 'Geography names', swEm('A'), 0, 9], ['base.regions', 'Region borders', swLine('rgba(255,255,255,.6)', 1.5, '4 3')], ['base.rivers', 'Rivers', swLine('#408cff', 2), 1.4]]],
+  ['base', 'Land', null, [['base.relief', 'Terrain relief (hill shading)', swGrad(['#000', '#777', '#fff'])], ['base.geo', 'Landscape zones', swGrad(['#d6b278', '#a88c5c', '#28824a', '#f0aa46'])], ['base.density', 'Population density', swGrad(DENS)], ['base.elev', 'Elevation (altitude tint)', swGrad(['#4a8c5c', '#94b068', '#ccbe78', '#a06c4a', '#fff'])], ['base.georg', 'Geography names', swEm('A'), 0, 9], ['base.regions', 'Region borders', swLine('rgba(255,255,255,.6)', 1.5, '4 3')], ['base.rivers', 'Rivers', swLine('#408cff', 2), 1.4]]],
   ['roads', 'Roads', 'master.roads', [...ROADS.map(r => ['roads.' + r[0], r[1], swLine(r[2], Math.max(1.5, r[3] * 1.2), r[5] ? r[5].join(' ') : null), r[4]]), ['base.shields', 'Road numbers', swShield('N', 'N8'), 2.2], ['base.streets', 'Street names', swEm('Aa'), 40]]],
   ['svc', 'Rail + transit', 'master.svc', Object.entries(SVCL).map(([k, [l, c]]) => ['svc.' + k, l, k === 'air' ? swEm('✈️') : swLine(c, k === 'boraq' ? 4 : 2.5, k === 'taxi' ? '2 4' : null), k === 'tram' ? 6 : k === 'citybus' ? 12 : 0])],
   ['cities', 'Cities', 'master.cities', [...Object.entries(TIERS).map(([k, l]) => ['tiers.' + k, l, swDot('#5e8cff', [0, 5, 4, 3.2, 2.6][k]), TIERK[k]]), ['labels', 'Village + district names', swEm('A'), 5]]],
@@ -505,6 +521,7 @@ function keyHTML() { return layerModel().map(([id, title, mpath, items]) => `<di
   + `<div class="grp"><div class="gh"><span>Cities · ${esc(SCH[st.color].l)}</span></div>${SCH[st.color].leg.map(([c, l]) => `<div class="ki" style="cursor:default">${swDot(c)}<span>${esc(l)}</span></div>`).join('')}<div class="ki" style="cursor:default"><svg class="sw" viewBox="0 0 26 12"><circle cx="13" cy="6" r="4.5" fill="none" stroke="#fff" stroke-width="1.5"/></svg><span>Capital</span></div></div>
   <div class="grp"><div class="gh"><span>Road numbers</span></div><div class="ki" style="cursor:default">${swShield('A', 'A1')}<span>Autoroute (toll)</span></div><div class="ki" style="cursor:default">${swShield('N', 'N8')}<span>National road</span></div><div class="ki" style="cursor:default">${swShield('R', 'R5')}<span>Regional road</span></div><div class="ki" style="cursor:default">${swShield('P', 'P2')}<span>Provincial road</span></div></div>
   ${st.base.density ? `<div class="grp"><div class="gh"><span>Population density</span></div><div class="ki" style="cursor:default">${swGrad(DENS)}<span>1 → 20,000+ people/km²</span></div></div>` : ''}
+  ${st.base.elev ? `<div class="grp"><div class="gh"><span>Elevation</span></div><div class="ki" style="cursor:default">${swGrad(['#4a8c5c', '#94b068', '#ccbe78', '#a06c4a', '#80605a', '#fff'])}<span>sea level → 4,167 m Toubkal (13,671 ft)</span></div>${[[0, 'Coast, plains'], [900, '~3,000 ft: Fès, Marrakech foothills'], [1400, '~4,600 ft: Ifrane, Midelt'], [2000, '~6,500 ft: High Atlas villages'], [3300, '~10,800 ft+: snowline peaks']].map(([e, l]) => `<div class="ki" style="cursor:default">${swFill('rgb(' + ELEVC.reduce((b, c) => c[0] <= e ? c : b)[1].join(',') + ')')}<span>${esc(l)}</span></div>`).join('')}</div>` : ''}
   ${st.base.geo && Q.lcmeta ? `<div class="grp"><div class="gh"><span>Landscape · soft edges = transitions</span></div>${Q.lcmeta.cls.map(c => `<div class="ki" style="cursor:default">${swFill(Q.lcmeta.col[c])}<span>${esc(LCN[c])}</span></div>`).join('')}</div>` : ''}
   <div class="grp"><div class="gh"><span>Boundaries</span></div><div class="ki" style="cursor:default">${swLine('rgba(255,255,255,.8)', 2)}<span>Morocco border</span></div><div class="ki" style="cursor:default">${swFill('#1b1d22')}<span>Neighbouring countries</span></div><div class="ki" style="cursor:default">${swFill('#0b0d12')}<span>Western Sahara (not covered)</span></div><div class="ki" style="cursor:default">${swFill('#04122a')}<span>Sea</span></div></div>`; }
 function wireToggles(root) {
@@ -512,43 +529,117 @@ function wireToggles(root) {
   root.querySelectorAll('[data-m]').forEach(b => b.onclick = e => { e.stopPropagation(); setP(b.dataset.m, getP(b.dataset.m) ? 0 : 1); save(); ui(); req(); });
   root.querySelectorAll('[data-col]').forEach(b => b.onclick = () => { st.color = b.dataset.col; save(); ui(); req(); });
   root.querySelectorAll('[data-tog]').forEach(t => t.onclick = () => { const g = t.closest('.grp'), id = g.dataset.sec; st.ui.keySec[id] = st.ui.keySec[id] ? 0 : 1; g.classList.toggle('closed'); save(); }); }
+// ================= sidebar home =================
+const PAGEN = { map: 'Map', plan: 'Get around', tours: 'Tours', logistics: 'Logistics', places: 'Places', sources: 'Sources', settings: 'Settings' };
+function renderHome() { if (!D || sel || page !== 'map') return; const rec = st.ui.recent.map(k => { const [t, ...r] = k.split(':'), n = r.join(':');
+    if (t === 'c') { const o = D.cities.find(c => c.name === n); return o && { t: 'c', o }; } if (t === 'p') { const o = D.pois.find(c => c.name === n); return o && { t: 'p', o }; } if (t === 's') { const o = TR && TR.stations[n]; return o && { t: 's', o }; } if (t === 'a') { const o = D.airports.find(a => a.code === n); return o && { t: 'a', o }; } if (t === 'o' && PT) { const o = PT.pts[+n]; return o && { t: 'o', o }; } return null; }).filter(Boolean);
+  const stops = Object.keys(STAYD).map(n => D.cities.find(c => c.name === n)).filter(Boolean);
+  $('pbody').innerHTML = `<div class="home">${st.ui.chips ? `<div class="chips" id="hchips" style="margin:2px -4px 4px"></div>` : ''}<p style="color:var(--sub);margin:4px 2px 0;font-size:13px">Tap anything on the map for photos, stats and links. Tap empty map for the region. Triple-click zooms out to all of Morocco.</p>
+   ${stops.length ? `<h3>Your stops</h3>` : ''}<div class="links">${stops.map(c => `<button data-stop="${c.i}">${esc(c.name.replace(' Dadès', ''))} <small style="color:var(--sub)">${STAYD[c.name][0].slice(8)}–${STAYD[c.name][1].slice(8)} Dec</small></button>`).join('')}</div>
+   <h3>Pages</h3>${[['plan', 'Get around', 'Compare train, bus, taxi and driving'], ['tours', 'Tours', 'Desert, mountain and day tours, with booking'], ['logistics', 'Logistics', 'Budget, money, data, safety, weather'], ['places', 'Places', 'Every town, sortable, tap to fly there']].map(([p, t, s]) => `<button class="lnk" data-go="${p}"><span>${t}<small>${s}</small></span></button>`).join('')}
+   ${rec.length ? `<h3>Recently viewed</h3>${rec.map((h, i) => `<button class="lnk" data-rec="${i}"><span>${esc(nameOf(h))}<small>${esc(kindOf(h))}</small></span></button>`).join('')}` : ''}</div>`;
+  const pb = $('pbody'); pb.querySelectorAll('[data-go]').forEach(b => b.onclick = () => showPage(b.dataset.go)); pb.querySelectorAll('[data-rec]').forEach(b => b.onclick = () => goTo(rec[+b.dataset.rec])); pb.querySelectorAll('[data-stop]').forEach(b => b.onclick = () => goTo({ t: 'c', o: D.cities[+b.dataset.stop] }));
+  if ($('hchips')) renderChips($('hchips')); }
+$('pbody').addEventListener('scroll', () => $('pbody').classList.toggle('scrolled', $('pbody').scrollTop > 2), { passive: true });
+
+// ================= sidebar open / close (same button, same place) =================
+const setLcol = v => { st.ui.lcol = v ? 1 : 0; save(); applyBody(); if (!v) { if (page === 'map' && !sel) renderHome(); if (MOBILE()) sheetTo(sheetState === 'full' ? 'full' : 'half'); } settle(0); req(); };
+$('sbBtn').onclick = () => setLcol(!st.ui.lcol);
+
+// ================= phone sheets: detents + fast, finger-following drag =================
+let sheetState = 'half';
+const SAT = (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;height:env(safe-area-inset-top,0px);visibility:hidden'; document.body.appendChild(d); return () => d.offsetHeight; })();
+const availH = () => innerHeight - $('dock').offsetHeight - SAT() - 4;
+function sheetTo(s) { if (!MOBILE()) return; sheetState = s; const av = availH(), h = s === 'full' ? av : s === 'peek' ? Math.min(260, av * .36) : av * .5; $('panel').style.setProperty('--ph', Math.round(h) + 'px'); if (st.ui.lcol) { st.ui.lcol = 0; applyBody(); } setTimeout(() => settle(0), 260); }
+function dragSheet(el, { body, get, set, close, handleSel }) { let y0 = null, x0 = 0, h0 = 0, mode = null, ly = 0, lt = 0, v = 0;
+  el.addEventListener('touchstart', e => { if (!MOBILE()) return; const t = e.touches[0]; y0 = ly = t.clientY; x0 = t.clientX; lt = performance.now(); h0 = el.getBoundingClientRect().height; v = 0; mode = e.target.closest(handleSel) ? 'drag' : null; }, { passive: true });
+  el.addEventListener('touchmove', e => { if (y0 == null) return; const t = e.touches[0], dy = t.clientY - y0, dx = t.clientX - x0;
+    if (!mode) { if (Math.abs(dy) < 5 && Math.abs(dx) < 5) return; if (Math.abs(dx) > Math.abs(dy)) { mode = 'x'; return; } const atTop = !body || body.scrollTop <= 0; mode = (dy > 0 && atTop) || (dy < 0 && get() !== 'full') ? 'drag' : 'scroll'; }
+    if (mode !== 'drag') return; e.preventDefault(); el.classList.add('dragging'); const av = availH(); set(Math.max(40, Math.min(av, h0 - dy)) + 'px');
+    const now = performance.now(); v = (t.clientY - ly) / Math.max(1, now - lt) * .6 + v * .4; ly = t.clientY; lt = now; }, { passive: false });
+  const end = () => { if (mode === 'drag') { el.classList.remove('dragging'); const f = el.getBoundingClientRect().height / availH(), cur = get(); let to;
+      if (v > .45) to = cur === 'full' && f > .55 ? 'half' : 'close'; else if (v < -.45) to = 'full'; else to = f > .74 ? 'full' : f > .28 ? 'half' : 'close';
+      if (to === 'close') close(); else set(null, to); } y0 = null; mode = null; };
+  el.addEventListener('touchend', end); el.addEventListener('touchcancel', end); }
+dragSheet($('panel'), { body: $('pbody'), handleSel: '#handle', get: () => sheetState, set: (px, to) => { if (to) sheetTo(to); else $('panel').style.setProperty('--ph', px); }, close: () => { if (sel) closePanel(); else { st.ui.lcol = 1; applyBody(); settle(0); } } });
+let layState = 'half';
+function layTo(s) { layState = s; const av = availH(); $('sheet').style.setProperty('--sh', Math.round(s === 'full' ? av : av * .46) + 'px'); }
+
+// ================= search: icon → bar, quick filters only while searching =================
+{ const top = $('topbar'), drop = $('drop'), q = $('q'); let t = 0;
+  const open = () => { clearTimeout(t); top.classList.add('open'); drop.classList.add('on'); renderChips($('chips')); };
+  const shut = () => { t = setTimeout(() => { if (document.activeElement === q) return; top.classList.remove('open'); drop.classList.remove('on'); }, 160); };
+  $('search').addEventListener('click', () => { open(); q.focus(); });
+  q.addEventListener('focus', open); q.addEventListener('blur', shut);
+  drop.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
+  acBox(q, $('res'), e => { q.value = ''; $('res').innerHTML = ''; q.blur(); top.classList.remove('open'); drop.classList.remove('on'); goTo(e.h); });
+  q.addEventListener('input', () => { if (q.value.trim().length < 2) $('res').innerHTML = ''; });
+  addEventListener('keydown', e => { if (e.key === '/' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); open(); q.focus(); } }); }
+function renderChips(el) { const sl = el.scrollLeft; el.innerHTML = CHIPS.map(c => { const g = c[2], on = (g.osm || []).some(k => st.osm[k]) || (g.cats || []).some(k => st.cats[k]) || (g.svc || []).some(k => st.svc[k]); return `<button class="chip" data-chip="${c[0]}" aria-pressed="${on}">${esc(c[1])}</button>`; }).join(''); el.scrollLeft = sl;
+  el.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => { if (el._drag) return; const c = CHIPS.find(x => x[0] === b.dataset.chip), g = c[2], on = b.getAttribute('aria-pressed') !== 'true'; (g.osm || []).forEach(k => st.osm[k] = on ? 1 : 0); (g.cats || []).forEach(k => st.cats[k] = on ? 1 : 0); (g.svc || []).forEach(k => st.svc[k] = on ? 1 : 0); if (on) { if (g.osm) st.master.osm = 1; if (g.cats) st.master.cats = 1; if (g.svc) st.master.svc = 1; } save(); ui(); req(); });
+  if (!el._wired) { el._wired = 1; let dn = null; el.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); el.scrollLeft += e.deltaY; } }, { passive: false });
+    el.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; dn = { x: e.clientX, s: el.scrollLeft }; el._drag = false; });
+    addEventListener('pointermove', e => { if (!dn) return; const d = e.clientX - dn.x; if (Math.abs(d) > 4) { el._drag = true; el.scrollLeft = dn.s - d; } });
+    addEventListener('pointerup', () => { dn = null; setTimeout(() => el._drag = false, 0); }); } }
+
+// ================= Layers panel (satellite + key inside) =================
+const HOVER = matchMedia('(hover: hover) and (pointer: fine)');
 function ui() {
-  $('bSat').classList.toggle('on', st.type === 'sat'); $('bLeg').classList.toggle('on', !!st.legend); $('legend').classList.toggle('on', !!st.legend);
-  $('cur').textContent = st.cur === 'BOTH' ? 'C$ + MAD' : 'C$';
-  const sl = $('chips').scrollLeft; $('chips').innerHTML = CHIPS.map(c => { const g = c[2], on = (g.osm || []).some(k => st.osm[k]) || (g.cats || []).some(k => st.cats[k]) || (g.svc || []).some(k => st.svc[k]); return `<button class="chip" data-chip="${c[0]}" aria-pressed="${on}">${esc(c[1])}</button>`; }).join(''); $('chips').scrollLeft = sl;
-  $('chips').querySelectorAll('[data-chip]').forEach(b => b.onclick = () => { const c = CHIPS.find(x => x[0] === b.dataset.chip), g = c[2], on = b.getAttribute('aria-pressed') !== 'true'; (g.osm || []).forEach(k => st.osm[k] = on ? 1 : 0); (g.cats || []).forEach(k => st.cats[k] = on ? 1 : 0); (g.svc || []).forEach(k => st.svc[k] = on ? 1 : 0); if (on) { if (g.osm) st.master.osm = 1; if (g.cats) st.master.cats = 1; if (g.svc) st.master.svc = 1; } ui(); req(); save(); });
-  const pinned = document.body.classList.contains('rpin'), mode = pinned ? st.ui.keyMode : 'layers';
-  const S = $('sheet'), stScroll = S.scrollTop;
-  S.innerHTML = `<div class="shh"><h2>Layers</h2>${pinned ? `<div class="seg" style="margin:0;width:140px"><button data-km="layers" aria-pressed="${mode === 'layers'}">Layers</button><button data-km="key" aria-pressed="${mode === 'key'}">Key</button></div>` : ''}<button class="ib ${pinned ? 'on' : ''}" id="rpinBtn" title="${pinned ? 'Unpin sidebar' : 'Pin as sidebar'}" aria-label="${pinned ? 'Unpin sidebar' : 'Pin as sidebar'}">${SVG.sider}</button><button class="ib" id="sheetX" aria-label="${pinned ? 'Collapse sidebar' : 'Close'}">${pinned ? SVG.chevR : SVG.x}</button></div>
-   <div class="seg"><button data-type="map" aria-pressed="${st.type === 'map'}">Map</button><button data-type="sat" aria-pressed="${st.type === 'sat'}">Satellite</button></div>
-   ${mode === 'key' ? keyHTML() : layersHTML()}<p class="note">Dimmed with a magnifier = zoom in to see it. Striped = its group is off.</p>`;
-  S.scrollTop = stScroll;
-  S.querySelectorAll('[data-type]').forEach(b => b.onclick = () => { st.type = b.dataset.type; ui(); req(); save(); });
+  if ($('drop').classList.contains('on')) renderChips($('chips')); if ($('hchips')) renderChips($('hchips'));
+  const pinned = document.body.classList.contains('rpin'), mode = st.ui.keyMode === 'key' ? 'key' : 'layers', S = $('sheet'), old = $('shb'), sc = old ? old.scrollTop : 0;
+  S.innerHTML = `<div class="handle" id="shandle"></div><div class="shh" id="shh"><div class="shrow"><h2>Layers</h2><button class="ib satb ${st.type === 'sat' ? '' : 'off'}" id="satBtn" aria-pressed="${st.type === 'sat'}" title="${st.type === 'sat' ? 'Satellite on: tap for plain map' : 'Satellite off: tap to turn on'}">${SVG.globe}<span>Satellite</span></button><button class="ib ${pinned ? 'on' : ''}" id="rpinBtn" title="${pinned ? 'Unpin sidebar' : 'Pin as sidebar'}" aria-label="${pinned ? 'Unpin sidebar' : 'Pin as sidebar'}">${SVG.sider}</button><button class="ib" id="sheetX" aria-label="Close">${pinned ? SVG.chevR : SVG.x}</button></div>
+   <div class="seg" style="margin-top:9px"><button data-km="layers" aria-pressed="${mode === 'layers'}">Layers</button><button data-km="key" aria-pressed="${mode === 'key'}">Key</button></div></div>
+   <div class="shb" id="shb">${mode === 'key' ? keyHTML() : layersHTML()}<p class="note">Dimmed with a magnifier = zoom in to see it. Striped = its group is off.</p></div>`;
+  $('shb').scrollTop = sc; $('shb').addEventListener('scroll', () => $('shh').classList.toggle('scrolled', $('shb').scrollTop > 2), { passive: true });
+  $('satBtn').onclick = () => { st.type = st.type === 'sat' ? 'map' : 'sat'; save(); ui(); req(); };
   S.querySelectorAll('[data-km]').forEach(b => b.onclick = () => { st.ui.keyMode = b.dataset.km; save(); ui(); });
-  $('rpinBtn').onclick = () => { st.ui.rpin = st.ui.rpin ? 0 : 1; st.ui.rcol = 0; save(); applyBody(); S.classList.toggle('on', false); ui(); settle(0); };
+  $('rpinBtn').onclick = () => { st.ui.rpin = st.ui.rpin ? 0 : 1; st.ui.rcol = 0; save(); applyBody(); S.classList.remove('on'); $('bLayers').classList.remove('on'); ui(); settle(0); };
   $('sheetX').onclick = () => { if (pinned) { st.ui.rcol = 1; save(); applyBody(); settle(0); } else { S.classList.remove('on'); $('bLayers').classList.remove('on'); } };
-  wireToggles(S);
-  const L = $('legend'); const ls = L.scrollTop; L.innerHTML = `<div class="shh" style="margin-bottom:4px"><h2 style="font-size:14px">Key</h2><button class="ib" id="legX" aria-label="Hide key">${SVG.x}</button></div>${keyHTML()}`; L.scrollTop = ls; wireToggles(L); $('legX').onclick = () => { st.legend = 0; save(); ui(); };
-  markNA(); dispatchEvent(new Event('ui-change')); }
-$('bSat').onclick = () => { st.type = st.type === 'sat' ? 'map' : 'sat'; ui(); req(); save(); };
-$('bLeg').onclick = () => { st.legend = st.legend ? 0 : 1; ui(); save(); };
-$('cur').onclick = () => { st.cur = st.cur === 'BOTH' ? 'CAD' : 'BOTH'; save(); ui(); if (sel) openSel(sel); };
-{ const b = $('bLayers'), S = $('sheet'); let t = 0; const open = () => { clearTimeout(t); if (!document.body.classList.contains('rpin')) { S.classList.add('on'); b.classList.add('on'); } }, close = () => { clearTimeout(t); t = setTimeout(() => { if (!document.body.classList.contains('rpin') && !S.matches(':hover') && !b.matches(':hover')) { S.classList.remove('on'); b.classList.remove('on'); } }, 350); };
-  b.addEventListener('mouseenter', open); b.addEventListener('mouseleave', close); S.addEventListener('mouseenter', () => clearTimeout(t)); S.addEventListener('mouseleave', close);
-  b.onclick = () => { if (S.classList.contains('on')) { S.classList.remove('on'); b.classList.remove('on'); } else open(); }; }
-$('rpBtn').onclick = () => { st.ui.rcol = 0; save(); applyBody(); settle(0); };
-$('lpBtn').onclick = () => { st.ui.lcol = st.ui.lcol ? 0 : 1; save(); applyBody(); if (!st.ui.lcol) { if (sel) openSel(sel); else renderHome(); } settle(0); };
+  wireToggles(S); markNA(); dispatchEvent(new Event('ui-change')); }
+dragSheet($('sheet'), { body: null, handleSel: '#shandle,#shh', get: () => layState, set: (px, to) => { if (to) layTo(to); else $('sheet').style.setProperty('--sh', px); }, close: () => { $('sheet').classList.remove('on'); $('bLayers').classList.remove('on'); } });
+{ const b = $('bLayers'), S = $('sheet'); let t = 0; const open = () => { clearTimeout(t); if (document.body.classList.contains('rpin') && st.ui.rcol) { st.ui.rcol = 0; save(); applyBody(); settle(0); return; } if (!document.body.classList.contains('rpin')) { S.classList.add('on'); b.classList.add('on'); if (MOBILE()) layTo(layState); } };
+  const close = () => { clearTimeout(t); t = setTimeout(() => { if (!document.body.classList.contains('rpin') && !S.matches(':hover') && !b.matches(':hover') && !S.contains(document.activeElement)) { S.classList.remove('on'); b.classList.remove('on'); } }, 380); };
+  b.addEventListener('mouseenter', () => { if (HOVER.matches) open(); }); b.addEventListener('mouseleave', () => { if (HOVER.matches) close(); });
+  S.addEventListener('mouseenter', () => clearTimeout(t)); S.addEventListener('mouseleave', () => { if (HOVER.matches) close(); });
+  b.onclick = () => { if (S.classList.contains('on') && !HOVER.matches) { S.classList.remove('on'); b.classList.remove('on'); } else open(); }; }
 
-// ================= pages / dock =================
-let page = 'map';
-function showPage(p) { page = p; document.querySelectorAll('#dock [data-pg]').forEach(b => { if (b.dataset.pg === p) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  document.querySelectorAll('.page').forEach(s => s.classList.toggle('on', s.id === 'pg-' + p));
-  const side = p === 'plan' || p === 'tours'; $('side').classList.toggle('on', side); if (side) { $('panel').classList.remove('on'); st.ui.lcol = 0; applyBody(); } else if (!sel) renderHome();
+// ================= measure distance =================
+function measureUI() { const m = $('mpill'); $('bMeasure').classList.toggle('on', !!measure); cv.classList.toggle('measure', !!measure); if (!measure) { m.classList.remove('on'); return; }
+  let km = 0; for (let i = 1; i < measure.pts.length; i++) km += mkm(measure.pts[i - 1], measure.pts[i]);
+  m.innerHTML = measure.pts.length < 2 ? `<small>${measure.pts.length ? 'Add another point' : (MOBILE() ? 'Tap' : 'Click') + ' the map to start measuring'}</small>` : `<span>${km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(km < 10 ? 2 : 1) + ' km'}</span><small>${(km * .621371).toFixed(km < 10 ? 2 : 1)} mi · straight line</small>`;
+  m.innerHTML += `${measure.pts.length ? '<button id="mUndo">Undo</button>' : ''}<button id="mDone">Done</button>`; m.classList.add('on');
+  if ($('mUndo')) $('mUndo').onclick = () => { measure.pts.pop(); measureUI(); req(); }; $('mDone').onclick = () => { measure = null; measureUI(); req(); }; }
+$('bMeasure').onclick = () => { measure = measure ? null : { pts: [] }; $('tip').style.display = 'none'; measureUI(); req(); };
+addEventListener('keydown', e => { if (e.key === 'Escape' && measure) { measure = null; measureUI(); req(); } });
+
+// ================= pages live in the sidebar; map layers follow the page (presets) =================
+const PRESETS = {
+  plan: { master: { roads: 1, svc: 1, osm: 1, cats: 1, cities: 1 }, base: { density: 0, elev: 0 }, roads: { motorway: 1, trunk: 1, primary: 1, secondary: 1, tertiary: 0, unpaved: 0, track: 0 }, svc: { boraq: 1, intercity: 1, bus: 1, taxi: 1, tram: 1, air: 0 }, osm: Object.fromEntries(Object.keys(OSMK).map(k => [k, ['station', 'bus_station', 'car_rental'].includes(k) ? 1 : 0])) },
+  tours: { master: { roads: 1, svc: 0, osm: 1, cats: 1, cities: 1 }, base: { geo: 1, relief: 1, density: 0, elev: 0, georg: 1 }, roads: { motorway: 1, trunk: 1, primary: 1, secondary: 1, tertiary: 0, minor: 0, walk: 0 }, cats: Object.fromEntries(Object.keys(CATS).map(k => [k, 1])), osm: Object.fromEntries(Object.keys(OSMK).map(k => [k, k === 'attraction' ? 1 : 0])) },
+  logistics: { master: { roads: 1, svc: 1, osm: 1, cats: 0, cities: 1 }, base: { density: 0, elev: 0 }, svc: { boraq: 1, intercity: 1, bus: 1, taxi: 0, tram: 0, air: 0 }, osm: Object.fromEntries(Object.keys(OSMK).map(k => [k, ['money', 'pharmacy', 'hospital', 'police', 'car_rental'].includes(k) ? 1 : 0])) } };
+const LKEYS = ['master', 'base', 'roads', 'svc', 'osm', 'cats', 'tiers'];
+const snapL = () => { const o = {}; LKEYS.forEach(k => o[k] = JSON.parse(JSON.stringify(st[k]))); o.type = st.type; return o; };
+const loadL = o => { LKEYS.forEach(k => { if (o[k]) Object.assign(st[k], o[k]); }); };
+const hasPreset = p => !!(PRESETS[p] || st.ui.preset[p]);
+function applyPreset(prev, p) { if (!st.ui.presets || prev === p) return;
+  if (hasPreset(p)) { if (!hasPreset(prev) || !st.ui.userLayers) st.ui.userLayers = snapL(); loadL(st.ui.userLayers); loadL(st.ui.preset[p] || PRESETS[p]); }
+  else if (st.ui.userLayers && (p === 'map' || !hasPreset(p))) { loadL(st.ui.userLayers); st.ui.userLayers = null; }
+  save(); }
+const presetBar = p => !st.ui.presets || !hasPreset(p) ? '' : `<div class="preset"><span>Map layers set for ${esc(PAGEN[p])}${st.ui.preset[p] ? ' (yours)' : ''}.</span><button data-pre="save">Save current as mine</button>${st.ui.preset[p] ? '<button data-pre="reset">Use default</button>' : ''}<button data-pre="off">Stop doing this</button></div>`;
+function wirePreset(root, p) { root.querySelectorAll('[data-pre]').forEach(b => b.onclick = () => { const a = b.dataset.pre;
+  if (a === 'save') { const s = snapL(); delete s.type; st.ui.preset[p] = s; } else if (a === 'reset') { delete st.ui.preset[p]; if (st.ui.userLayers) loadL(st.ui.userLayers); loadL(PRESETS[p]); } else if (a === 'off') { st.ui.presets = 0; if (st.ui.userLayers) { loadL(st.ui.userLayers); st.ui.userLayers = null; } }
+  save(); ui(); req(); showPage(p); }); }
+function setPage(p) { page = p; document.querySelectorAll('#dock [data-pg]').forEach(b => { if (b.dataset.pg === p) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); applyBody(); }
+function showPage(p) { const prev = page; if (p !== 'map') { sel = null; selOutline = null; selRegion = null; fromPage = null; }
+  setPage(p); if (st.ui.lcol) { st.ui.lcol = 0; save(); applyBody(); }
   if (p !== 'plan') delete overlays.plan; if (p !== 'tours') delete overlays.tour;
-  const full = ['logistics', 'places', 'sources', 'settings'].includes(p); ['topbar', 'fabs'].forEach(id => $(id).style.display = full || (side && innerWidth <= 760) || (side && id === 'topbar') ? 'none' : '');
-  APP.onPage && APP.onPage(p); settle(0); req(); }
-document.querySelectorAll('#dock [data-pg]').forEach(b => b.onclick = () => showPage(b.dataset.pg));
-$('dockMin').onclick = () => { const d = $('dock'); d.classList.toggle('min'); $('dockMin').textContent = d.classList.contains('min') ? '›' : '‹'; };
+  applyPreset(prev, p);
+  if (p === 'map') { if (sel) openSel(sel, { keepBack: true }); else renderHome(); } else { $('pbody').innerHTML = ''; $('pbody').scrollTop = 0; APP.onPage && APP.onPage(p); }
+  if (MOBILE()) sheetTo(p === 'map' ? (sel ? 'half' : 'half') : (p === 'plan' || p === 'tours') ? 'half' : 'full');
+  ui(); setTimeout(() => settle(0), 280); req(); }
+document.querySelectorAll('#dock [data-pg]').forEach(b => b.onclick = () => { if (b.dataset.pg === page && !st.ui.lcol && !MOBILE() && page !== 'map') { setLcol(1); return; } showPage(b.dataset.pg); });
+addEventListener('resize', () => { applyBody(); if (MOBILE()) { sheetTo(sheetState); layTo(layState); } else { $('panel').style.removeProperty('--ph'); } });
 
-window.APP = { gsrc,  VERSION, get D() { return D; }, get TR() { return TR; }, get PT() { return PT; }, get st() { return st; }, get GAL() { return GAL; }, get PH() { return PH; }, set PH(v) { }, C, CATS, OSMK, TIERS, LCN, SVG, esc, clean, norm, fmt, money, cadRange, gm, gpin, gdir, gsearch, wiki, bookingURL, unproj, proj, hav, sun, climAt, elevAt, overlays, req, fit, fitPts, flyTo, openSel, goTo, showPage, acBox, searchIdx, xyOf, llOf, nameOf, fetchBin, emo, save, ui, closePanel, scoreCol, tile, applyBody, settle };
+window.APP = { _view: () => ({ ...view, under: unproj((1000 - view.x) / view.k, (300 - view.y) / view.k), W, H }), get MB() { return MB; }, get mbState() { return { mbReady, mbFail }; }, gsrc, VERSION, get D() { return D; }, get TR() { return TR; }, get PT() { return PT; }, get st() { return st; }, get GAL() { return GAL; }, get PH() { return PH; }, set PH(v) { }, get page() { return page; }, C, CATS, OSMK, TIERS, LCN, SVG, PAGEN, esc, clean, norm, fmt, money, cadRange, gm, gpin, gdir, gsearch, wiki, yt, bookingURL, unproj, proj, hav, sun, climAt, elevAt, overlays, req, fit, fitPts, flyTo, home, openSel, goTo, showPage, setPage, acBox, searchIdx, xyOf, llOf, nameOf, fetchBin, emo, save, ui, closePanel, scoreCol, tile, applyBody, settle, presetBar, wirePreset, sheetTo, getP, setP, MOBILE };
+applyBody();
 })();
