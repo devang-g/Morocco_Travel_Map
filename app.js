@@ -1,6 +1,6 @@
 // Morocco Trip Map v6: canvas map engine (+ Mapbox satellite where allowed), layers, sidebar pages, place cards. Exposes window.APP for pages.js.
 (() => {
-const VERSION = { n: 'v6', date: 'Wed 2026-12-02 04:04' };
+const VERSION = { n: 'v6', date: 'Wed 2026-12-02 04:15' };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const AR = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿ⴰ-⵿]+/g;
@@ -374,7 +374,7 @@ const tile = (label, col, val, unit, sub, pct, lay) => { const inner = `<div cla
   return lay ? `<button class="tile" data-tl="${lay}" aria-pressed="${!!getP(lay)}" title="Show or hide this layer on the map">${LAYIC}${inner}</button>` : `<div class="tile">${inner}</div>`; };
 const act = (href, icon, label, p) => `<a class="act${p === 1 ? ' p' : p ? ' ' + p : ''}" href="${href}" target="_blank" rel="noopener">${icon || ''}${esc(label)}</a>`;
 const yt = q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
-const galKey = h => h.t === 'c' ? 'c:' + h.o.name : h.t === 'p' ? 'p:' + h.o.name : h.t === 's' ? 's:' + h.o.n : h.t === 'a' ? 'a:' + h.o.code : null;
+const galKey = h => h.t === 'c' ? 'c:' + h.o.name : h.t === 'p' ? 'p:' + h.o.name : h.t === 's' ? 's:' + h.o.n : h.t === 'a' ? 'a:' + h.o.code : h.t === 'o' ? 'o:' + h.o.i : null;
 // Gallery photos ship as base64 packs (gp/NN.json) to stay under the artifact file cap; resolved to blob URLs on demand.
 const GPK = new Map(), GURL = new Map(), GBLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 function gsrc(f) { if (!/^g\/\d\d_/.test(f)) return `src="${esc(f)}"`; const u = GURL.get(f); return u ? `src="${u}"` : `data-gp="${esc(f)}" src="${GBLANK}"`; }
@@ -440,7 +440,7 @@ async function openSel(h, opts = {}) { if (page !== 'map') { fromPage = page; se
     ${acts(q.name + (m ? ', ' + q.city : '') + ', Morocco', act(art, SVG.ext, 'Wikipedia') + act(gsearch(q.name + ' reddit'), SVG.ext, 'Reddit'))}
     ${sec('rev', 'Reviews and tips', reddit(q.name))}${sec('near', 'Nearby', '<div id="nmisc"></div>')}${layerToggle(h)}</div>`; }
   else if (h.t === 'o') { const q = o, kind = PT.kinds[q[2]], d = q[3], cfg = OSMK[kind], nm = d.n || cfg[0], city = nearestCity(q[0], q[1]);
-    html = `<div class="pin">${hdr(nm, `${esc(cfg[0])}${city ? ' · near ' + esc(city.name) : ''}`)}
+    html = gallery(h) + `<div class="pin">${hdr(nm, `${esc(cfg[0])}${city ? ' · near ' + esc(city.name) : ''}`)}
     <div class="tiles">${kind === 'bus_station' ? tile('Intercity buses', C.green, TR.buses.filter(b => city && (norm(b.a).startsWith(norm(city.name).slice(0, 5)) || norm(b.b).startsWith(norm(city.name).slice(0, 5)))).length || '—', 'routes', city ? 'CTM / Supratours from ' + city.name : '', null, 'svc.bus') : kind === 'station' ? tile('Rail lines', C.cyan, 'Show', '', 'intercity trains on the map', null, 'svc.intercity') : ''}${altTile}${climTiles(ll[0], ll[1], el)}${d.s ? tile('Stars', C.yellow, esc(d.s), '★', '', null) : ''}${d.cu ? tile('Cuisine', C.orange, esc(d.cu.replace(/_/g, ' ').split(';')[0]), '', esc(d.cu.replace(/_/g, ' ').split(';').slice(1).join(', ')), null) : ''}</div>
     ${acts(nm + (city ? ', ' + city.name : '') + ', Morocco', (d.w ? act(d.w.startsWith('http') ? d.w : 'https://' + d.w, SVG.ext, 'Website') : '') + act(gm(nm + (city ? ' ' + city.name : '')), SVG.ext, 'Reviews + photos') + act(`https://commons.wikimedia.org/wiki/Special:Nearby#/coord/${ll[0].toFixed(5)},${ll[1].toFixed(5)}`, SVG.ext, 'Free photos nearby'))}
     ${sec('svc', 'Details', `<div class="card">${d.b || d.o ? `<div class="row"><span>Brand / operator</span><span>${esc(clean(d.b || d.o))}</span></div>` : ''}${d.tt ? `<div class="row"><span>Type</span><span>${esc(d.tt.replace('_', ' '))}</span></div>` : ''}${d.h ? `<div class="row"><span>Hours</span><span>${esc(d.h)}</span></div>` : ''}${d.p ? `<div class="row"><span>Phone</span><span><a href="tel:${esc(d.p.replace(/\s/g, ''))}">${esc(d.p)}</a></span></div>` : ''}<div class="row"><span>Coordinates</span><span>${ll[0].toFixed(5)}, ${ll[1].toFixed(5)}</span></div></div>`)}
