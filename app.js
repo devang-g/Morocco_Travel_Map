@@ -1,6 +1,6 @@
 // Morocco Trip Map v6: canvas map engine (+ Mapbox satellite where allowed), layers, sidebar pages, place cards. Exposes window.APP for pages.js.
 (() => {
-const VERSION = { n: 'v7.2', date: 'Wed 2026-12-02 13:47' };
+const VERSION = { n: 'v8', date: 'Wed 2026-12-02 15:12' };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const AR = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿ⴰ-⵿]+/g;
@@ -94,6 +94,7 @@ const setRaw = (v, ax, ay) => { raw = v; anchor = ax != null ? [ax, ay] : null; 
 const settle = (delay = 140) => { clearTimeout(springT); if (M3ON) return; springT = setTimeout(() => { const t = anchor ? clampView(view, anchor[0], anchor[1]) : clampView(view); if (Math.abs(t.k - view.k) / t.k > 1e-4 || Math.abs(t.x - view.x) > .5 || Math.abs(t.y - view.y) > .5) go(t, 1, 420, anchor); raw = { ...t }; anchor = null; }, delay); };
 const resize = () => { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr | 0; cv.height = H * dpr | 0; applyBody(); if (D) { view = clampView(view); raw = { ...view }; } req(); };
 addEventListener('resize', resize);
+setInterval(() => { if (!M3ON && D && st.ui.life !== 0 && view.k >= 2.2 && !document.hidden) { wildStep(2); req(); } }, 2000);
 let anim = null;
 const go = (t, a, dur = 520, an) => { t = an ? clampView(t, an[0], an[1]) : clampView(t); if (M3ON && M3) { view = t; raw = { ...t }; m3Go(t, a); return; } if (!a) { view = t; raw = { ...t }; req(); return; } const f = { ...view }, t0 = performance.now(); anim = () => { const p = Math.min(1, (performance.now() - t0) / dur), e = 1 - Math.pow(1 - p, 4);
   // interpolate around the fixed screen point of the zoom (anchor) when there is one, otherwise the centre
@@ -175,7 +176,7 @@ const P2 = {};
     resize(); go(clampView({ k: 0.001, x: 0, y: 0 }), 0); applyBody(); ui(); req();
     APP.ready = true; dispatchEvent(new Event('app-ready')); renderHome(); $('b3n').onclick = m3North; if (st.ui.m3d && m3Can()) setTimeout(() => set3D(1), 300);
     fetch('pts.json').then(r => r.json()).then(p => { PT = p; PT.pts.forEach((q, i) => { q.i = i; if (q[3].n) q[3].n = clean(q[3].n); }); req(); buildSearch(); if (sel) openSel(sel); });
-    fetch('gallery.json').then(r => r.ok ? r.json() : {}).then(g => { GAL = g || {}; if (sel) openSel(sel); renderHome(); }).catch(() => { });
+    fetch('gallery.json').then(r => r.ok ? r.json() : {}).then(g => { GAL = g || {}; if (m3Can()) fetch('gallery_web.json').then(r => r.ok ? r.json() : {}).then(w => { for (const k in w) { const e = GAL[k] || (GAL[k] = { ph: [] }); e.ph.push(...w[k]); } if (sel) openSel(sel, { keepBack: true }); }).catch(() => { }); if (sel) openSel(sel); renderHome(); }).catch(() => { });
     fetch('photos.json').then(r => r.ok ? r.json() : {}).then(p => { PH = p || {}; }).catch(() => { });
     fetch('roadlabels.json').then(r => r.json()).then(j => { RL = j; req(); }).catch(() => { });
     fetch('climate.json').then(r => r.json()).then(j => { CLIM = j.pts; D.cities.forEach(c => c.clim = climAt(c.lat, c.lon, c.elev)); ui(); }).catch(() => { });
@@ -310,6 +311,11 @@ function draw() {
     const h = { x: sx, y: sy, r: r + 6, o: c, t: 'c' }; hits.push(h); const lk = c.tier === 1 ? 0 : c.tier === 2 ? 1.7 : c.tier === 3 ? 5 : 6.5;
     if (k >= lk || isS) labels.push({ x: sx, y: sy, t: c.name, pr: isS ? 0 : c.capital ? .5 : c.tier, fs: [0, 15, 13, 12, 11.5][c.tier], fw: [0, 700, 600, 600, 500][c.tier], col: '#fff', dx: r + 5, hit: h }); } }
   for (const name in overlays) for (const o of overlays[name]) if (o.pts) o.pts.forEach((p, i) => { const [sx, sy] = W2S(p[0], p[1]); ctx.beginPath(); ctx.arc(sx, sy, 9, 0, 7); ctx.fillStyle = o.c; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.stroke(); ctx.fillStyle = '#000'; ctx.font = '700 10px -apple-system,Inter,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.lab ? o.lab[i] : i + 1, sx, sy + .5); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; });
+  if (st.ui.life !== 0 && D) { // moving trains (timetable) and animals (typical spots), also in the flat map
+    if (TR && st.master.svc && k >= 2.2) for (const t of trainsNow()) { const [x, y] = proj(t.p[0], t.p[1]); if (!inV(x, y)) continue; const [sx, sy] = W2S(x, y); badge(sx, sy, 9, t.hs ? C.cyan : '#d8c8ff', t.hs ? '🚄' : '🚆'); if (k > 8) labels.push({ x: sx, y: sy, t: '→ ' + t.to, pr: 6, fs: 10.5, col: '#bfefff', dx: 13 }); }
+    if (k >= 3) for (const w of WILD) { if (!w.a) WINIT(); const [x, y] = proj(w.lon, w.lat); if (!inV(x, y)) continue;
+      if (k < 90) { const [sx, sy] = W2S(x, y); badge(sx, sy, 10, w.c, w.e); if (k > 5) labels.push({ x: sx, y: sy, t: w.n, pr: 6.5, fs: 11, col: '#ffe7a8', dx: 14 }); }
+      else for (const A of w.a) { const [lx, ly] = wildLL(w, A), [ax, ay] = proj(lx, ly), [sx, sy] = W2S(ax, ay); if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue; badge(sx, sy, 8, w.c, w.e); } } }
   labels.sort((a, b) => a.pr - b.pr); const placed = [], shSeen = {}; let shN = 0;
   for (const L of labels) { const t = clean(L.t); if (!t) continue;
     if (L.shield) { ctx.font = `700 ${L.fs}px -apple-system,Inter,sans-serif`; const w = ctx.measureText(t).width + 9, h = 15, x = L.x - w / 2, y = L.y - h / 2, bx = [x - 2, y - 2, x + w + 2, y + h + 2];
@@ -409,7 +415,7 @@ const reddit = n => `<div class="links"><a href="${gsearch(n + ' Morocco reddit'
 const nearby = (x, y, radKm, kinds) => { if (!PT) return []; const r = radKm * D.unitsPerKm, out = []; for (const q of PT.pts) { const kind = PT.kinds[q[2]]; if (!kinds.includes(kind)) continue; const d = Math.hypot(q[0] - x, q[1] - y); if (d < r) out.push([d / D.unitsPerKm, q]); } return out.sort((a, b) => a[0] - b[0]); };
 const nearList = (arr, max) => `<div class="near">${arr.slice(0, max).map(([d, q]) => { const k = PT.kinds[q[2]], dd = q[3]; return `<button data-oi="${q.i}"><span>${emo(q, k)} ${esc(dd.n || OSMK[k][0])}${dd.intl ? ' <span class="pill" style="background:rgba(10,132,255,.25);color:#64d2ff">' + esc(dd.intl.replace(/^./, c => c.toUpperCase())) + '</span>' : ''}${dd.apt ? ' <span class="pill">' + esc(dd.apt) + ' airport</span>' : ''}</span><small>${d.toFixed(1)} km</small></button>`; }).join('')}</div>`;
 const nearestCity = (x, y) => { let b = null, bd = 1e9; for (const c of D.cities) { const d = Math.hypot(c.x - x, c.y - y); if (d < bd) { bd = d; b = c; } } return bd < 40 * D.unitsPerKm ? b : null; };
-const SECDEF = { scores: 1, stay: 1, trans: 1, food: 0, rev: 0, car: 0, near: 0, svc: 1, book: 1, hist: 1, econ: 0 };
+const SECDEF = { wild: 1, scores: 1, stay: 1, trans: 1, food: 0, rev: 0, car: 0, near: 0, svc: 1, book: 1, hist: 1, econ: 0 };
 // region economy block (HCP regional accounts + Global Data Lab HDI); used on region and city cards
 const regOfC = c => { if (c._reg === undefined && P2.regions) c._reg = regionAt(c.x, c.y) || null; return c._reg; };
 const inReg = (c, r) => regOfC(c) === r;
@@ -459,13 +465,13 @@ async function openSel(h, opts = {}) { if (page !== 'map') { fromPage = page; se
     ${sec('stay', 'Where to stay · 2 adults, 1 room', (hot ? `<div class="card">${CH.ranges([{ l: 'Budget', a: hot.b[0], b: hot.b[1], c: C.green, s: cadRange(hot.b[0], hot.b[1]).split(' ·')[0] }, { l: 'Mid-range', a: hot.m[0], b: hot.m[1], c: C.yellow, s: cadRange(hot.m[0], hot.m[1]).split(' ·')[0] }, { l: 'Upscale', a: hot.u[0], b: hot.u[1], c: C.orange, s: cadRange(hot.u[0], hot.u[1]).split(' ·')[0] }], { lw: 80 })}${st.cur === 'BOTH' ? `<div class="src">MAD: ${fmt(hot.b[0] * TR.fx)}–${fmt(hot.b[1] * TR.fx)} · ${fmt(hot.m[0] * TR.fx)}–${fmt(hot.m[1] * TR.fx)} · ${fmt(hot.u[0] * TR.fx)}–${fmt(hot.u[1] * TR.fx)}</div>` : ''}${hot.note ? `<p class="src" style="color:#ffd60a">${esc(hot.note)}</p>` : ''}<div class="src">Researched estimate per night: ${hot.src.map(s => `<a href="${esc(s[1])}" target="_blank" rel="noopener">${esc(s[0])}</a>`).join(' · ')}</div></div>` : c.room ? `<p>Mid-range twin about <b>${money(c.room * TR.fx)}</b>/night (sheet estimate).</p>` : '') + bookLinks(c.name.replace(' village', ''), dates))}
     ${sec('trans', 'Getting here and away', transportHere(c))}${sec('food', 'Food', foodFor(c))}${sec('rev', 'Reviews and tips', reddit(c.name) + '<p class="src">Reviews open in Google, Reddit or Tripadvisor; I can\'t embed them.</p>')}
     ${sec('hist', 'History', histBlock(c.name, (() => { const r = regOfC(c); return r && ECON && ECON.regions[r.iso] ? ECON.regions[r.iso].hist : ''; })()))}${sec('econ', `Economy and society · ${c.region || 'region'}`, econRows(regOfC(c)))}
-    ${sec('car', 'Car rental nearby', '<div id="ncar"><p class="src">Loading…</p></div>')}${sec('near', 'Nearby', '<div id="nmisc"></div>')}${layerToggle(h)}</div>`; }
+    ${sec('car', 'Car rental nearby', '<div id="ncar"><p class="src">Loading…</p></div>')}${sec('wild', 'Animals and wildlife here', wildHTML(h))}${sec('near', 'Nearby', '<div id="nmisc"></div>')}${layerToggle(h)}</div>`; }
   else if (h.t === 'p') { const q = o, m = q.kind === 'museum', g = GAL['p:' + q.name], art = q.wiki ? 'https://en.wikipedia.org/wiki/' + q.wiki : (g && g.art) || (PH['p:' + q.name] && PH['p:' + q.name].article) || wiki(q.name);
     html = gallery(h) + `<div class="pin">${hdr(q.name, `${esc(CATS[q.cat][0])}${m ? ' · ' + esc(q.city) : ''}`)}${descBlock(esc(q.desc) + (q.season ? ` <b>Best time</b> ${esc(q.season)}.` : ''))}
     <div class="tiles">${tile('Entry', q.fee === 0 ? C.green : q.fee > 15 ? C.orange : C.yellow, q.fee == null ? '—' : q.fee === 0 ? 'Free' : money(q.fee * TR.fx).split(' ·')[0], '', 'approx. per adult', null)}${m ? tile('Museum score', scoreCol(q.score), q.score, '/100', 'tier ' + q.tier, q.score) : tile('Era', C.purple, esc(String(q.era).split(/[;(]/)[0].slice(0, 18)), '', esc(q.type || ''), null)}
     ${altTile}${climTiles(q.lat, q.lon, el)}${(() => { const s = sun(q.lat, q.lon); return tile('Light, Dec 21', C.yellow, s.set, '', 'sunset · sunrise ' + s.rise, null); })()}${q.listing ? tile('Listing', C.teal, esc(q.listing.split(' (')[0]), '', '', null) : ''}</div>
     ${acts(q.name + (m ? ', ' + q.city : '') + ', Morocco', act(art, SVG.ext, 'Wikipedia') + act(gsearch(q.name + ' reddit'), SVG.ext, 'Reddit'))}
-    ${sec('rev', 'Reviews and tips', reddit(q.name))}${sec('near', 'Nearby', '<div id="nmisc"></div>')}${layerToggle(h)}</div>`; }
+    ${sec('rev', 'Reviews and tips', reddit(q.name))}${sec('wild', 'Animals and wildlife here', wildHTML(h))}${sec('near', 'Nearby', '<div id="nmisc"></div>')}${layerToggle(h)}</div>`; }
   else if (h.t === 'o') { const q = o, kind = PT.kinds[q[2]], d = q[3], cfg = OSMK[kind], nm = d.n || cfg[0], city = nearestCity(q[0], q[1]);
     html = gallery(h) + `<div class="pin">${hdr(nm, `${esc(cfg[0])}${city ? ' · near ' + esc(city.name) : ''}`)}
     <div class="tiles">${kind === 'bus_station' ? tile('Intercity buses', C.green, TR.buses.filter(b => city && (norm(b.a).startsWith(norm(city.name).slice(0, 5)) || norm(b.b).startsWith(norm(city.name).slice(0, 5)))).length || '—', 'routes', city ? 'CTM / Supratours from ' + city.name : '', null, 'svc.bus') : kind === 'station' ? tile('Rail lines', C.cyan, 'Show', '', 'intercity trains on the map', null, 'svc.intercity') : ''}${altTile}${climTiles(ll[0], ll[1], el)}${d.s ? tile('Stars', C.yellow, esc(d.s), '★', '', null) : ''}${d.cu ? tile('Cuisine', C.orange, esc(d.cu.replace(/_/g, ' ').split(';')[0]), '', esc(d.cu.replace(/_/g, ' ').split(';').slice(1).join(', ')), null) : ''}</div>
@@ -619,7 +625,7 @@ function ui() {
    <div class="seg" style="margin-top:9px"><button data-km="layers" aria-pressed="${mode === 'layers'}">Layers</button><button data-km="key" aria-pressed="${mode === 'key'}">Key</button></div></div>
    <div class="shb" id="shb">${M3ON ? m3Row() : ''}${mode === 'key' ? keyHTML() : layersHTML()}<p class="note">Dimmed with a magnifier = zoom in to see it. Striped = its group is off.</p></div>`;
   $('shb').scrollTop = sc; $('shb').addEventListener('scroll', () => $('shh').classList.toggle('scrolled', $('shb').scrollTop > 2), { passive: true });
-  $('measBtn').onclick = toggleMeasure; $('m3Btn').onclick = () => set3D(!M3ON); S.querySelectorAll('[data-tod]').forEach(b => b.onclick = () => { st.ui.tod = b.dataset.tod; save(); ui(); m3Sky(); }); S.querySelectorAll('[data-wx]').forEach(b => b.onclick = () => { st.ui.wx = b.dataset.wx; save(); ui(); m3Sky(); }); const fb = S.querySelector('[data-fly]'); if (fb) fb.onclick = flyStart; if (st.ui.wx === 'live' && M3ON) m3Sky(); const nb = S.querySelector('[data-m3n]'); if (nb) nb.onclick = m3North;
+  $('measBtn').onclick = toggleMeasure; $('m3Btn').onclick = () => set3D(!M3ON); S.querySelectorAll('[data-tod]').forEach(b => b.onclick = () => { st.ui.tod = b.dataset.tod; save(); ui(); m3Sky(); }); S.querySelectorAll('[data-wx]').forEach(b => b.onclick = () => { st.ui.wx = b.dataset.wx; save(); ui(); m3Sky(); }); const fb = S.querySelector('[data-fly]'); if (fb) fb.onclick = flyMenu; S.querySelectorAll('[data-m3t]').forEach(b => b.onclick = () => { const k = b.dataset.m3t, cur = k === 'nightCol' || k === 'snd' ? !!st.ui[k] : st.ui[k] !== 0; st.ui[k] = cur ? 0 : 1; save(); ui(); if (k === 'snd') { if (st.ui.snd) ac(); sndAmb(); } if (k === 'bld' && M3 && M3.getLayer('m3-bld')) M3.setLayoutProperty('m3-bld', 'visibility', st.ui.bld !== 0 ? 'visible' : 'none'); if (k === 'trees' || k === 'life') { lifeScan(); fxKick(); } if (k === 'nightCol') { m3Sig = ''; m3Data(); } }); if (st.ui.wx === 'live' && M3ON) m3Sky(); const nb = S.querySelector('[data-m3n]'); if (nb) nb.onclick = m3North;
   $('satBtn').onclick = () => { st.type = st.type === 'sat' ? 'map' : 'sat'; save(); ui(); req(); };
   S.querySelectorAll('[data-km]').forEach(b => b.onclick = () => { st.ui.keyMode = b.dataset.km; save(); applyBody(); ui(); });
   $('rpinBtn').onclick = () => { st.ui.rpin = st.ui.rpin ? 0 : 1; st.ui.rcol = 0; save(); applyBody(); S.classList.remove('on'); $('bLayers').classList.remove('on'); ui(); settle(0); };
@@ -714,7 +720,8 @@ function m3Static() {
   const C4 = m3Corners();
   for (const [id, url] of [['density', 'density.png'], ['geo', 'landcover.png'], ['relief', 'hillshade.png']]) M3.addSource('im-' + id, { type: 'image', url: absURL(url), coordinates: C4 });
   // --- area layers (under everything else)
-  L({ id: 'm3-hill', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': .38, 'hillshade-shadow-color': '#24170c', 'hillshade-highlight-color': 'rgba(255,244,225,.3)', 'hillshade-accent-color': '#3a2a1a', 'hillshade-illumination-direction': 315, 'hillshade-illumination-anchor': 'map' } });
+  M3.addSource('demh', { type: 'raster-dem', url: 'mapbox://mapbox.mapbox-terrain-dem-v1', tileSize: 512, maxzoom: 14 });
+  L({ id: 'm3-hill', type: 'hillshade', source: 'demh', paint: { 'hillshade-exaggeration': .38, 'hillshade-shadow-color': '#24170c', 'hillshade-highlight-color': 'rgba(255,244,225,.3)', 'hillshade-accent-color': '#3a2a1a', 'hillshade-illumination-direction': 315, 'hillshade-illumination-anchor': 'map' } });
   L({ id: 'm3-land', type: 'fill', source: 'm3land', paint: { 'fill-color': '#111113' } });
   // night: NASA Black Marble city lights (VIIRS), kept only where it is bright, plus glowing streets once zoomed in
   M3.addSource('m3lights', { type: 'raster', tiles: ['https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png'], tileSize: 256, maxzoom: 8, attribution: 'Night lights: NASA Black Marble' });
@@ -791,8 +798,8 @@ function m3Images() { // flat-map image layers with the same strengths the canva
   if (m3ElevOn) op('m3-im-elev', st.base.elev ? (sat ? .55 : .9) : 0); }
 function m3Data() { // rebuild what depends on toggles / selection / overlays
   if (!M3 || !m3Ready) return; const s = id => M3.getSource(id), B = L1 || L0, meta = L1 ? LN.L1 : LN.L0;
-  const sig = JSON.stringify([st.type, st.color, st.master, st.roads, st.svc, st.base, st.cats, st.osm, st.tiers, st.labels, !!L1, !!PT, !!RL, !!IMG.elev, sel && (sel.t + (sel.o.name || sel.o.n || (sel.o[3] && sel.o[3].n) || sel.o.i || sel.o.code)), selRegion && selRegion.iso, selOutline && selOutline.i, Object.keys(overlays).map(k => k + overlays[k].map(o => [o.geo ? o.geo.length : 0, o.c, o.w, o.alpha, o.pts && o.pts.map(String).join('/')].join(':')).join())]);
-  if (sig === m3Sig) return; const roadsChanged = !m3Sig || m3L1 !== !!L1; m3Sig = sig; m3Images();
+  const sig = JSON.stringify([st.ui.tod, st.ui.nightCol, st.type, st.color, st.master, st.roads, st.svc, st.base, st.cats, st.osm, st.tiers, st.labels, !!L1, !!PT, !!RL, !!IMG.elev, sel && (sel.t + (sel.o.name || sel.o.n || (sel.o[3] && sel.o[3].n) || sel.o.i || sel.o.code)), selRegion && selRegion.iso, selOutline && selOutline.i, Object.keys(overlays).map(k => k + overlays[k].map(o => [o.geo ? o.geo.length : 0, o.c, o.w, o.alpha, o.pts && o.pts.map(String).join('/')].join(':')).join())]);
+  if (sig === m3Sig) return; setTimeout(m3Night, 0); const roadsChanged = !m3Sig || m3L1 !== !!L1; m3Sig = sig; m3Images();
   if (roadsChanged) { m3L1 = !!L1; const f = []; for (const key of ['river', 'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unpaved', 'track', 'rail', 'rail_hs', 'rail_construction']) if (meta[key]) f.push(ML(binLines(B, meta[key]), { c: key })); s('m3roads').setData(FC(f));
     if (L1) { const cf = [], { col } = L1, colOf = i => { let cs = LN.cols[col[i]] || ''; if (!/^#?[0-9a-f]{3,6}$/i.test(cs) && !/^[a-z]+$/i.test(cs)) return null; return cs[0] === '#' || /^[a-z]+$/i.test(cs) ? cs : '#' + cs; };
       for (const [kk, def] of [['bus', C.green], ['tram', C.purple]]) { const m = LN.L1[kk]; if (!m) continue; for (let i = m[0]; i < m[0] + m[1]; i++) { const l = binLines(L1, [i, 1]); if (l.length) cf.push(ML(l, { k: kk, col: colOf(i) || def })); } } s('m3city').setData(FC(cf)); } }
@@ -831,31 +838,6 @@ function m3Data() { // rebuild what depends on toggles / selection / overlays
   s('m3selp').setData(sx != null && isFinite(sx) && sel.t !== 'g' && sel.t !== 'f' ? FC([PTF(sx, sy, { n: sel.t === 'c' ? '' : (so.name || so.n || (so[3] && so[3].n) || so.code || '') })]) : FC([]));
 }
 
-// ---- time of day + weather (3D) ----
-const TOD = { day: 'Day', gold: 'Sunset', night: 'Night', now: 'Now' }, WX = { clear: 'Clear', haze: 'Haze', fog: 'Fog', rain: 'Rain', snow: 'Snow', sand: 'Sand', live: 'Live' };
-let m3Live = null, m3LiveT = 0;
-const todNow = () => { const h = +new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Casablanca', hour: 'numeric', hour12: false }).format(new Date()) % 24; return h >= 8 && h < 17 ? 'day' : (h >= 17 && h < 19) || (h >= 6 && h < 8) ? 'gold' : 'night'; };
-async function m3LiveWx() { if (!M3) return null; if (m3Live && performance.now() - m3LiveT < 6e5) return m3Live; const c = M3.getCenter();
-  try { const j = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat.toFixed(2)}&longitude=${c.lng.toFixed(2)}&current=weather_code,wind_speed_10m,visibility,temperature_2m`)).json(), q = j.current, w = q.weather_code;
-    m3Live = { k: w >= 71 && w <= 77 || w === 85 || w === 86 ? 'snow' : w >= 51 && w <= 67 || w >= 80 && w <= 82 || w >= 95 ? 'rain' : w === 45 || w === 48 ? 'fog' : q.wind_speed_10m > 45 && q.visibility < 5000 ? 'sand' : w >= 2 || q.visibility < 10000 ? 'haze' : 'clear', t: q.temperature_2m, code: w }; m3LiveT = performance.now(); } catch (e) { m3Live = { k: 'clear', err: 1 }; }
-  return m3Live; }
-async function m3Sky() { if (!M3 || !m3Ready) return; const tod = st.ui.tod === 'now' ? todNow() : st.ui.tod || 'day'; let wx = st.ui.wx || 'clear';
-  if (wx === 'live') { const l = await m3LiveWx(); wx = l ? l.k : 'clear'; const n = $('m3live'); if (n && l) n.textContent = l.err ? 'Live weather unavailable' : `Live: ${WX[l.k]}, ${Math.round(l.t)} °C at the map centre`; }
-  const night = tod === 'night', gold = tod === 'gold', P = (id, k, v) => { if (M3.getLayer(id)) M3.setPaintProperty(id, k, v); }, V = (id, on) => { if (M3.getLayer(id)) M3.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };
-  const wet = wx === 'rain' || wx === 'snow', dim = wx === 'fog' || wx === 'sand' || wx === 'rain';
-  P('satellite', 'raster-brightness-max', night ? .16 : gold ? .86 : dim ? .8 : 1); P('satellite', 'raster-brightness-min', night ? 0 : .02);
-  P('satellite', 'raster-saturation', night ? -.55 : gold ? .12 : wx === 'snow' ? -.35 : wx === 'sand' ? -.1 : .06); P('satellite', 'raster-contrast', night ? .1 : gold ? .12 : dim ? -.08 : .06);
-  P('satellite', 'raster-hue-rotate', gold ? -8 : night ? 12 : 0);
-  P('m3-hill', 'hillshade-illumination-direction', gold ? 255 : 315); P('m3-hill', 'hillshade-exaggeration', gold ? .6 : night ? .25 : dim ? .2 : .38);
-  P('m3-hill', 'hillshade-highlight-color', gold ? 'rgba(255,190,110,.45)' : night ? 'rgba(120,140,200,.08)' : 'rgba(255,244,225,.3)'); P('m3-hill', 'hillshade-shadow-color', gold ? '#1d0f08' : night ? '#000' : '#24170c');
-  P('m3-mask', 'fill-color', night ? '#0d0e11' : '#25272c');
-  for (const id of ['m3-lights', 'm3-glow-a', 'm3-glow-ah', 'm3-glow-b', 'm3-glow-bh']) V(id, night);
-  const F = { clear: { range: [1, 14], color: '#d7e3ee', 'horizon-blend': .06 }, haze: { range: [.4, 7], color: '#e6dcc8', 'horizon-blend': .18 }, fog: { range: [-.6, 2.2], color: '#cfd4d8', 'horizon-blend': .35 },
-    rain: { range: [0, 5], color: '#9aa3ab', 'horizon-blend': .25 }, snow: { range: [0, 6], color: '#e9eef3', 'horizon-blend': .2 }, sand: { range: [-.8, 1.6], color: '#c8a066', 'horizon-blend': .4 } }[wx] || {};
-  const sky = night ? { 'high-color': '#0a1330', 'space-color': '#02030a', 'star-intensity': .6, color: wx === 'clear' ? '#1a2133' : '#2a2f38' } : gold ? { 'high-color': '#e07a3c', 'space-color': '#2a1e3a', 'star-intensity': .1, color: wx === 'clear' ? '#f2b27a' : F.color } : { 'high-color': wx === 'sand' ? '#b4864a' : dim ? '#8b97a3' : '#3a6fd8', 'space-color': '#05070c', 'star-intensity': 0 };
-  M3.setFog({ range: [1, 14], 'horizon-blend': .06, color: '#d7e3ee', ...F, ...sky });
-  if (M3.setRain) M3.setRain(wx === 'rain' ? { density: .55, intensity: .8, opacity: night ? .35 : .55, vignette: .3, color: night ? '#8a96b0' : '#c9d2dc' } : wx === 'sand' ? { density: .85, intensity: 1, opacity: .4, vignette: .6, color: '#c8a066' } : null);
-  if (M3.setSnow) M3.setSnow(wx === 'snow' ? { density: .7, intensity: .7, opacity: .9, vignette: .25, color: '#ffffff' } : null); }
 // ---- camera controls: right-drag, Ctrl-drag or Space + drag tilts and turns; wheel zooms; two fingers on a trackpad pan
 let m3Space = false, m3Spin = null;
 const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable); };
@@ -898,7 +880,7 @@ const m3Go = (t, a) => { if (!M3) return; const [lon, lat] = m3C(t).ll, z = zOfK
 async function set3D(on) {
   if (on && !m3Can()) { prog('3D terrain works on the website version (github.io), not inside Claude'); setTimeout(() => prog(), 3800); return; }
   st.ui.m3d = on ? 1 : 0; save();
-  if (!on) { m3SpaceUp(); if (M3 && M3ON) { const c = M3.getCenter(), k = kOfZ(M3.getZoom() + (M3.getPitch() > 30 ? .35 : 0)), [wx, wy] = proj(c.lng, c.lat), { cx, cy } = m3C(view); view = clampView({ k, x: cx - wx * k, y: cy - wy * k }); raw = { ...view }; }
+  if (!on) { if (FL) flyStop(true); m3SpaceUp(); if (M3 && M3ON) { const c = M3.getCenter(), k = kOfZ(M3.getZoom() + (M3.getPitch() > 30 ? .35 : 0)), [wx, wy] = proj(c.lng, c.lat), { cx, cy } = m3C(view); view = clampView({ k, x: cx - wx * k, y: cy - wy * k }); raw = { ...view }; }
     M3ON = false; applyBody(); ui(); req(); return; }
   if (M3ON || m3Busy) return; if (measure) toggleMeasure(); M3ON = true; applyBody(); ui();
   const [lon, lat] = m3C(view).ll, z = zOfK(view.k), padding = m3Pad();
@@ -913,41 +895,394 @@ async function set3D(on) {
     M3.addSource('dem', { type: 'raster-dem', url: 'mapbox://mapbox.mapbox-terrain-dem-v1', tileSize: 512, maxzoom: 14 });
     M3.setTerrain({ source: 'dem', exaggeration: 1 });
     if (M3.getLayer('background')) M3.setPaintProperty('background', 'background-color', '#1b1d22');
-    m3Static(); m3Ready = true; m3Sig = ''; m3Ctl(); m3Data(); m3Sky(); prog(); M3.jumpTo({ center: [lon, lat], padding }); M3.easeTo({ pitch: m3P(z), zoom: z - .2, bearing: 0, duration: 1400 });
+    m3Static(); m3Extra(); m3Ready = true; m3Sig = ''; m3Ctl(); m3Data(); m3Sky(); prog(); M3.jumpTo({ center: [lon, lat], padding }); M3.easeTo({ pitch: m3P(z), zoom: z - .2, bearing: 0, duration: 1400 });
     M3.on('moveend', () => { if (!M3ON) return; if (M3.getZoom() > 7.2 && !L1) loadL1(); const c = M3.getCenter(), k = kOfZ(M3.getZoom() + (M3.getPitch() > 30 ? .35 : 0)), [wx, wy] = proj(c.lng, c.lat), { cx, cy } = m3C(view); view = { k, x: cx - wx * k, y: cy - wy * k }; raw = { ...view }; m3Data(); }); });
 }
 const m3North = () => { if (M3) M3.easeTo({ bearing: 0, pitch: M3.getPitch() < 5 ? 58 : M3.getPitch(), duration: 700 }); };
 const m3Row = () => { const seg = (attr, obj, cur) => `<div class="seg m3seg" style="margin:4px 0 6px">${Object.entries(obj).map(([k, l]) => `<button data-${attr}="${k}" aria-pressed="${cur === k}">${l}</button>`).join('')}</div>`;
+  const tg = (k, l, on) => `<button class="m3tg" data-m3t="${k}" aria-pressed="${!!on}">${l}</button>`;
   return `<div class="grp m3row"><div class="gh"><span>3D view</span></div><div class="m3lab">Time of day</div>${seg('tod', TOD, st.ui.tod || 'day')}<div class="m3lab">Weather</div>${seg('wx', WX, st.ui.wx || 'clear')}<div class="note" id="m3live" style="margin:0 0 4px">${st.ui.wx === 'live' ? 'Checking live weather…' : ''}</div>
-  <button class="lnk m3fly" data-fly><span style="font-size:18px">✈️</span><span><b>Fly over Morocco</b><small>Arrow keys or W A S D steer · E / Q speed · Esc lands</small></span></button>
+  <div class="m3tgs">${tg('life', '🚆 Moving trains, traffic, animals', st.ui.life !== 0)}${tg('bld', '🏘️ 3D buildings', st.ui.bld !== 0)}${tg('trees', '🌴 3D trees', st.ui.trees !== 0)}${tg('nightCol', '🎨 Map colours at night', st.ui.nightCol)}${tg('snd', '🔊 Sound', st.ui.snd)}</div>
+  <button class="lnk m3fly" data-fly><span style="font-size:18px">✈️</span><span><b>Fly over Morocco</b><small>Cessna, pusher, fighter jet or airliner · cockpit or chase view · land or crash on the real terrain</small></span></button>
   <p class="note" style="margin:6px 0 4px"><b>Tilt + turn:</b> right-drag, or hold <b>Space</b> and drag (mouse or trackpad click); it keeps rolling after you let go. Scroll or pinch zooms. Phone: two-finger drag up/down tilts, twist turns. <button class="lnk" data-m3n>Face north</button></p></div>`; };
-// ---- flight mode ----
-let FL = null;
-const FK = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', KeyE: 'f', Equal: 'f', NumpadAdd: 'f', KeyQ: 's', Minus: 's', NumpadSubtract: 's', ShiftLeft: 'b', ShiftRight: 'b' };
-addEventListener('keydown', e => { if (!FL || typing()) return; if (e.code === 'Escape') { flyStop(); return; } const k = FK[e.code]; if (k) { FL.keys[k] = 1; e.preventDefault(); } }, true);
-addEventListener('keyup', e => { if (!FL) return; const k = FK[e.code]; if (k) FL.keys[k] = 0; }, true);
-function flyStart() { if (!M3 || !m3Ready || FL) return; m3Spin = null; if (!MOBILE()) $('sheet').classList.remove('on'); const ll = M3.getCenter(), g = M3.queryTerrainElevation(ll) || 0, hb = M3.getBearing() * Math.PI / 180, back = 6000; // start a few km behind the centre of the view, facing the same way
-  FL = { lng: ll.lng - back * Math.sin(hb) / (111320 * Math.cos(ll.lat * Math.PI / 180)), lat: ll.lat - back * Math.cos(hb) / 111320, alt: g + 1800, hdg: M3.getBearing(), nose: -16, spd: 70, keys: {}, t: performance.now(), near: '', nt: 0 };
-  for (const h of ['dragPan', 'touchZoomRotate', 'keyboard', 'doubleClickZoom', 'touchPitch']) M3[h].disable();
-  const hud = $('fhud'); hud.classList.add('on'); document.body.classList.add('flying'); flyDeclutter(1);
-  hud.querySelectorAll('[data-fk]').forEach(b => { const k = b.dataset.fk, on = v => e => { e.preventDefault(); if (FL) FL.keys[k] = v; }; b.onpointerdown = on(1); b.onpointerup = b.onpointerleave = b.onpointercancel = on(0); });
-  $('fexit').onclick = flyStop; requestAnimationFrame(flyStep); }
-function flyStep() { if (!FL) return; const t = performance.now(), dt = Math.min(.05, (t - FL.t) / 1000), K = FL.keys; FL.t = t;
-  const turn = (K.r ? 1 : 0) - (K.l ? 1 : 0), climb = (K.u ? 1 : 0) - (K.d ? 1 : 0);
-  FL.hdg = (FL.hdg + turn * 42 * dt + 360) % 360; FL.nose = Math.max(-70, Math.min(-4, FL.nose + climb * 30 * dt));
-  if (K.f) FL.spd = Math.min(900, FL.spd * (1 + 1.2 * dt) + 4 * dt); if (K.s) FL.spd = Math.max(15, FL.spd * (1 - 1.2 * dt));
-  const v = FL.spd * (K.b ? 3 : 1), lift = climb * v * .35; // nose up/down also climbs or sinks, like a real plane, while the view stays usable
-  const d = v * dt, h = FL.hdg * Math.PI / 180; FL.lat += d * Math.cos(h) / 111320; FL.lng += d * Math.sin(h) / (111320 * Math.cos(FL.lat * Math.PI / 180)); FL.alt += lift * dt;
-  FL.lat = Math.max(M3B[0][1], Math.min(M3B[1][1], FL.lat)); FL.lng = Math.max(M3B[0][0], Math.min(M3B[1][0], FL.lng));
-  const g = M3.queryTerrainElevation([FL.lng, FL.lat]) || 0; if (FL.alt < g + 60) FL.alt = g + 60; FL.alt = Math.min(FL.alt, 9000);
-  const cam = M3.getFreeCameraOptions(); cam.position = mapboxgl.MercatorCoordinate.fromLngLat([FL.lng, FL.lat], FL.alt); cam.setPitchBearing(90 + FL.nose, FL.hdg); M3.setFreeCameraOptions(cam);
-  if (t - FL.nt > 600) { FL.nt = t; const [wx, wy] = proj(FL.lng, FL.lat); let best = null, bd = 1e9; for (const c of D.cities) { const dd = Math.hypot(c.x - wx, c.y - wy); if (dd < bd) { bd = dd; best = c; } } FL.near = best ? `${best.name} ${Math.round(bd / D.unitsPerKm)} km` : ''; }
-  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-  $('fstat').innerHTML = `<span><b>${Math.round(v * 3.6)}</b> km/h</span><span><b>${Math.round(FL.alt).toLocaleString()}</b> m</span><span><b>${Math.round(FL.alt - g).toLocaleString()}</b> m above ground</span><span><b>${dirs[Math.round(FL.hdg / 45) % 8]}</b> ${Math.round(FL.hdg)}°</span><span>${esc(FL.near)}</span>`;
-  requestAnimationFrame(flyStep); }
-const flyDeclutter = on => { for (const l of M3.getStyle().layers) if (/^m3-(pt|ptl|place|street|sh)-/.test(l.id)) M3.setLayoutProperty(l.id, 'visibility', on ? 'none' : 'visible'); }; // small points crowd the horizon while flying
-function flyStop() { if (!FL) return; FL = null; flyDeclutter(0); $('fhud').classList.remove('on'); document.body.classList.remove('flying'); for (const h of ['dragPan', 'touchZoomRotate', 'keyboard', 'doubleClickZoom', 'touchPitch']) M3[h].enable(); M3.easeTo({ pitch: Math.min(M3.getPitch(), 70), duration: 600 }); }
+// ================= v8: sky, weather, life, buildings, trees, flight =================
+// ---- sun + moon positions (after SunCalc, V. Agafonkin, BSD) ----
+const AS = (() => { const rad = Math.PI / 180, dayMs = 864e5, J1970 = 2440588, J2000 = 2451545, e = rad * 23.4397;
+  const toDays = d => d.valueOf() / dayMs - .5 + J1970 - J2000;
+  const RA = (l, b) => Math.atan2(Math.sin(l) * Math.cos(e) - Math.tan(b) * Math.sin(e), Math.cos(l)), DEC = (l, b) => Math.asin(Math.sin(b) * Math.cos(e) + Math.cos(b) * Math.sin(e) * Math.sin(l));
+  const AZ = (H, phi, dec) => Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(phi) - Math.tan(dec) * Math.cos(phi)), ALT = (H, phi, dec) => Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H));
+  const sid = (d, lw) => rad * (280.16 + 360.9856235 * d) - lw;
+  const sunC = d => { const M = rad * (357.5291 + .98560028 * d), C = rad * (1.9148 * Math.sin(M) + .02 * Math.sin(2 * M) + .0003 * Math.sin(3 * M)), L = M + C + rad * 102.9372 + Math.PI; return { dec: DEC(L, 0), ra: RA(L, 0) }; };
+  const moonC = d => { const L = rad * (218.316 + 13.176396 * d), M = rad * (134.963 + 13.064993 * d), F = rad * (93.272 + 13.22935 * d), l = L + rad * 6.289 * Math.sin(M), b = rad * 5.128 * Math.sin(F); return { ra: RA(l, b), dec: DEC(l, b), dist: 385001 - 20905 * Math.cos(M) }; };
+  const pos = (c, date, lat, lng) => { const d = toDays(date), H = sid(d, rad * -lng) - c.ra, phi = rad * lat; return { az: (AZ(H, phi, c.dec) / rad + 180 + 360) % 360, alt: ALT(H, phi, c.dec) / rad }; };
+  return { sun: (date, lat, lng) => pos(sunC(toDays(date)), date, lat, lng), moon: (date, lat, lng) => pos(moonC(toDays(date)), date, lat, lng),
+    illum: date => { const d = toDays(date), s = sunC(d), m = moonC(d), sd = 149598000, phi = Math.acos(Math.sin(s.dec) * Math.sin(m.dec) + Math.cos(s.dec) * Math.cos(m.dec) * Math.cos(s.ra - m.ra)), inc = Math.atan2(sd * Math.sin(phi), m.dist - sd * Math.cos(phi)), ang = Math.atan2(Math.cos(s.dec) * Math.sin(s.ra - m.ra), Math.sin(s.dec) * Math.cos(m.dec) - Math.cos(s.dec) * Math.sin(m.dec) * Math.cos(s.ra - m.ra));
+      return { frac: (1 + Math.cos(inc)) / 2, phase: .5 + .5 * inc * (ang < 0 ? -1 : 1) / Math.PI }; } }; })();
+// the moment each "time of day" choice shows (Morocco time, today): day 13:00, sunset when the sun sits ~3° up, night 23:00, or now
+const MAoff = () => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Casablanca', hour: 'numeric', minute: 'numeric', hour12: false }).formatToParts(new Date()), h = +p.find(x => x.type === 'hour').value % 24, m = +p.find(x => x.type === 'minute').value, n = new Date(); return ((h * 60 + m) - (n.getUTCHours() * 60 + n.getUTCMinutes()) + 1440 + 720) % 1440 - 720; };
+const maAt = (h, m = 0) => { const n = new Date(), off = MAoff(); return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate(), h, m) - off * 6e4); };
+function todDate(tod, lat, lng) { if (tod === 'now') return new Date(); if (tod === 'day') return maAt(13); if (tod === 'night') return maAt(23);
+  let t = maAt(15); for (let i = 0; i < 72; i++) { if (AS.sun(t, lat, lng).alt < 3) break; t = new Date(t.getTime() + 5 * 6e4); } return t; }
+const todKind = tod => { if (tod !== 'now') return tod; const c = M3 ? M3.getCenter() : { lat: 31.8, lng: -7 }, a = AS.sun(new Date(), c.lat, c.lng).alt; return a > 8 ? 'day' : a > -4 ? 'gold' : 'night'; };
+// ---- overlay canvases: sky (stars, moon, sun glare, shooting stars, lightning) + weather particles (dust) ----
+const SKY = { stars: null, shoot: null, nextShoot: 0, flash: 0, bolt: null, nextBolt: 0, dust: null, clouds: null, t0: performance.now() };
+const FOV = .6435011087932844; // Mapbox's vertical field of view
+function camBasis() { const b = M3.getBearing() * Math.PI / 180, el = (M3.getPitch() - 90) * Math.PI / 180, cb = Math.cos(el);
+  const f = [Math.sin(b) * cb, Math.cos(b) * cb, Math.sin(el)], r = [Math.cos(b), -Math.sin(b), 0], u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const p = M3.getPadding ? M3.getPadding() : { left: 0, right: 0, top: 0, bottom: 0 }, cx = (p.left || 0) + (W - (p.left || 0) - (p.right || 0)) / 2, cy = (p.top || 0) + (H - (p.top || 0) - (p.bottom || 0)) / 2;
+  return { f, r, u, cx, cy, F: (H / 2) / Math.tan(FOV / 2) }; }
+const skyXY = (B, az, alt) => { const A = az * Math.PI / 180, L = alt * Math.PI / 180, d = [Math.cos(L) * Math.sin(A), Math.cos(L) * Math.cos(A), Math.sin(L)], z = d[0] * B.f[0] + d[1] * B.f[1] + d[2] * B.f[2]; if (z < .03) return null;
+  return [B.cx + (d[0] * B.r[0] + d[1] * B.r[1] + d[2] * B.r[2]) / z * B.F, B.cy - (d[0] * B.u[0] + d[1] * B.u[1] + d[2] * B.u[2]) / z * B.F]; };
+function skyInit() { const R = (a, b) => a + Math.random() * (b - a); SKY.stars = Array.from({ length: 1100 }, () => ({ az: R(0, 360), alt: Math.asin(R(0, 1)) * 180 / Math.PI, m: Math.pow(Math.random(), 3.2), w: R(1.2, 4.5), ph: R(0, 7), c: Math.random() < .12 ? '255,214,180' : Math.random() < .2 ? '190,210,255' : '255,255,255' }));
+  SKY.dust = Array.from({ length: 1400 }, () => ({ x: Math.random(), y: Math.random(), z: R(.25, 1), s: R(.6, 2.6), a: R(.15, .6) })); SKY.clouds = Array.from({ length: 9 }, () => ({ x: Math.random(), y: R(.15, 1), r: R(.18, .5), a: R(.08, .2), v: R(.6, 1.4) })); }
+function skyDraw(now) { const cv2 = $('m3sky'); if (!cv2 || !M3) return false; const dpr = Math.min(2, devicePixelRatio || 1); if (cv2.width !== Math.round(W * dpr)) { cv2.width = Math.round(W * dpr); cv2.height = Math.round(H * dpr); }
+  const g = cv2.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); if (!SKY.stars) skyInit();
+  const tod = todKind(st.ui.tod || 'day'), wx = m3WxNow(), night = tod === 'night', clearSky = wx === 'clear' || wx === 'haze', c = M3.getCenter(), date = todDate(st.ui.tod || 'day', c.lat, c.lng), B = camBasis(), t = (now - SKY.t0) / 1000; let busy = false;
+  if (night && clearSky) { busy = true;
+    for (const s of SKY.stars) { if (s.alt < 1.5) continue; const p = skyXY(B, s.az, s.alt); if (!p || p[1] < -4 || p[1] > H) continue; const tw = .55 + .45 * Math.sin(t * s.w + s.ph) * Math.sin(t * s.w * .37 + s.ph * 2), a = (.18 + .82 * s.m) * tw * Math.min(1, (s.alt - 1.5) / 9) * (wx === 'haze' ? .45 : 1);
+      g.fillStyle = `rgba(${s.c},${a.toFixed(3)})`; const r = .45 + s.m * 1.25; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill(); if (s.m > .7) { g.fillStyle = `rgba(${s.c},${(a * .18).toFixed(3)})`; g.beginPath(); g.arc(p[0], p[1], r * 3.2, 0, 7); g.fill(); } }
+    if (now > SKY.nextShoot) { SKY.nextShoot = now + 18000 + Math.random() * 50000; SKY.shoot = { az: Math.random() * 360, alt: 25 + Math.random() * 45, daz: (Math.random() < .5 ? -1 : 1) * (14 + Math.random() * 16), dalt: -(6 + Math.random() * 10), t: now }; }
+    if (SKY.shoot) { const k = (now - SKY.shoot.t) / 750; if (k > 1) SKY.shoot = null; else { const S = SKY.shoot, a = skyXY(B, S.az + S.daz * k, S.alt + S.dalt * k), b = skyXY(B, S.az + S.daz * Math.max(0, k - .28), S.alt + S.dalt * Math.max(0, k - .28));
+      if (a && b) { const gr = g.createLinearGradient(b[0], b[1], a[0], a[1]); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, `rgba(255,250,235,${(.9 * Math.sin(k * Math.PI)).toFixed(3)})`); g.strokeStyle = gr; g.lineWidth = 1.6; g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(a[0], a[1]); g.stroke(); } } } }
+  if (night) { const mo = AS.moon(date, c.lat, c.lng), il = AS.illum(date), p = mo.alt > -1 ? skyXY(B, mo.az, mo.alt) : null; if (p) { busy = true; const R = 15, so = AS.sun(date, c.lat, c.lng); let dAz = ((so.az - mo.az + 540) % 360) - 180; const ang = Math.atan2(-(so.alt - mo.alt), dAz * Math.cos(mo.alt * Math.PI / 180)), dim = clearSky ? 1 : .35;
+      const gl = g.createRadialGradient(p[0], p[1], R * .8, p[0], p[1], R * 7); gl.addColorStop(0, `rgba(220,230,255,${(.22 * il.frac * dim).toFixed(3)})`); gl.addColorStop(1, 'rgba(220,230,255,0)'); g.fillStyle = gl; g.beginPath(); g.arc(p[0], p[1], R * 7, 0, 7); g.fill();
+      g.save(); g.translate(p[0], p[1]); g.rotate(ang); g.globalAlpha = dim; g.fillStyle = '#2a2f3a'; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill(); g.fillStyle = '#f3f1e6';
+      const k = 1 - 2 * il.frac; g.beginPath(); g.arc(0, 0, R, -Math.PI / 2, Math.PI / 2, false); g.ellipse(0, 0, Math.abs(k) * R, R, 0, Math.PI / 2, -Math.PI / 2, k > 0); g.fill(); g.restore(); } }
+  if (tod === 'gold' || tod === 'day') { const so = AS.sun(date, c.lat, c.lng), p = so.alt > -2 ? skyXY(B, so.az, Math.max(so.alt, .3)) : null; if (p && clearSky) { busy = true; const R = tod === 'gold' ? 26 : 18, gl = g.createRadialGradient(p[0], p[1], 0, p[0], p[1], R * 9);
+      gl.addColorStop(0, tod === 'gold' ? 'rgba(255,214,150,.95)' : 'rgba(255,255,240,.9)'); gl.addColorStop(.08, tod === 'gold' ? 'rgba(255,170,90,.55)' : 'rgba(255,250,230,.4)'); gl.addColorStop(1, 'rgba(255,160,80,0)'); g.fillStyle = gl; g.beginPath(); g.arc(p[0], p[1], R * 9, 0, 7); g.fill(); } }
+  // weather overlays: dust storm particles + drifting dust clouds, lightning
+  if (wx === 'sand') { busy = true; const b = M3.getBearing() * Math.PI / 180, wTo = 250 * Math.PI / 180, vx = Math.sin(wTo - b), dt = Math.min(.05, (now - (SKY.lt || now)) / 1000);
+    for (const C of SKY.clouds) { C.x += vx * C.v * dt * .05; if (C.x > 1.4) C.x = -.4; if (C.x < -.4) C.x = 1.4; const x = C.x * W, y = C.y * H, r = C.r * Math.max(W, H), gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(196,150,92,${C.a})`); gr.addColorStop(1, 'rgba(196,150,92,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+    for (const P of SKY.dust) { P.x += vx * (.25 + P.z * .9) * dt + Math.sin(t * 2 + P.y * 9) * .0006; P.y += Math.sin(t * 1.3 + P.x * 7) * .0008 * P.z; if (P.x > 1.02) P.x = -.02; if (P.x < -.02) P.x = 1.02; if (P.y > 1) P.y = 0; if (P.y < 0) P.y = 1;
+      g.strokeStyle = `rgba(214,172,112,${P.a * P.z})`; g.lineWidth = P.s * P.z; g.beginPath(); g.moveTo(P.x * W, P.y * H); g.lineTo(P.x * W - vx * 14 * P.z, P.y * H); g.stroke(); } }
+  if (wx === 'storm') { busy = true; if (now > SKY.nextBolt) { SKY.nextBolt = now + 3500 + Math.random() * 9000; const x0 = W * (.15 + Math.random() * .7), pts = [[x0, -10]]; let x = x0, y = -10; const yEnd = H * (.35 + Math.random() * .35); while (y < yEnd) { y += 12 + Math.random() * 26; x += (Math.random() - .5) * 38; pts.push([x, y]); }
+      SKY.bolt = { pts, t: now }; SKY.flash = now; setTimeout(() => sndThunder(Math.random()), 600 + Math.random() * 2600); }
+    const k = (now - SKY.flash) / 1000; if (k < .6) { const a = (k < .08 ? .55 : k < .16 ? .1 : k < .24 ? .4 : Math.max(0, .3 - k * .5)); g.fillStyle = `rgba(225,232,255,${a.toFixed(3)})`; g.fillRect(0, 0, W, H);
+      if (SKY.bolt && k < .35) { g.strokeStyle = `rgba(245,248,255,${(1 - k * 2.5).toFixed(3)})`; g.lineWidth = 2.4; g.shadowColor = '#bcd0ff'; g.shadowBlur = 18; g.beginPath(); SKY.bolt.pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); g.shadowBlur = 0; } } }
+  SKY.lt = now; return busy; }
+// ---- sound: synthesized ambience (no files), off until switched on ----
+let AC = null, SG = null, AMB = {}; const sndOn = () => !!st.ui.snd;
+function ac() { if (!AC) { AC = new (window.AudioContext || window.webkitAudioContext)(); SG = AC.createGain(); SG.gain.value = .9; SG.connect(AC.destination); } if (AC.state === 'suspended') AC.resume(); return AC; }
+let NB = null; const noiseBuf = () => { if (NB) return NB; const a = ac(), b = a.createBuffer(1, a.sampleRate * 3, a.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; l = (l + .02 * w) / 1.02; d[i] = w * .5 + l * 3; } return NB = b; };
+function noiseNode(type, f, q, gain) { const a = ac(), s = a.createBufferSource(); s.buffer = noiseBuf(); s.loop = true; const fl = a.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const gn = a.createGain(); gn.gain.value = 0; s.connect(fl); fl.connect(gn); gn.connect(SG); s.start(); gn.gain.setTargetAtTime(gain, a.currentTime, .8); return { s, fl, gn }; }
+function sndAmb() { const want = sndOn() && M3ON ? m3WxNow() + '|' + todKind(st.ui.tod || 'day') : ''; if (want === AMB.k) return; for (const n of AMB.n || []) { try { n.gn.gain.setTargetAtTime(0, AC.currentTime, .5); setTimeout(() => n.s.stop(), 2500); } catch (e) { } } AMB = { k: want, n: [] }; if (!want) return;
+  const [wx, tod] = want.split('|'), N = (...a) => AMB.n.push(noiseNode(...a));
+  if (wx === 'rain' || wx === 'storm') { N('lowpass', 5200, .3, .22); N('bandpass', 900, .7, .1); if (wx === 'storm') N('lowpass', 140, .7, .2); }
+  else if (wx === 'sand') { const n = noiseNode('bandpass', 500, .8, .28); AMB.n.push(n); const l = ac().createOscillator(), lg = ac().createGain(); l.frequency.value = .13; lg.gain.value = 320; l.connect(lg); lg.connect(n.fl.frequency); l.start(); AMB.n.push({ s: l, gn: lg }); N('highpass', 2600, .5, .05); }
+  else if (wx === 'snow' || wx === 'fog') N('lowpass', 420, .5, .08);
+  else N('lowpass', 600, .4, .03);
+  if (tod === 'night' && (wx === 'clear' || wx === 'haze')) { const a = ac(), o = a.createOscillator(), g2 = a.createGain(), am = a.createOscillator(), amg = a.createGain(); o.frequency.value = 4300; am.type = 'square'; am.frequency.value = 22; amg.gain.value = .5; g2.gain.value = 0; am.connect(amg); amg.connect(g2.gain); o.connect(g2); g2.connect(SG); o.start(); am.start();
+    const pulse = () => { if (AMB.k !== want) return; g2.gain.setValueAtTime(.012, a.currentTime); g2.gain.setValueAtTime(0, a.currentTime + .25); setTimeout(pulse, 600 + Math.random() * 900); }; pulse(); AMB.n.push({ s: o, gn: g2 }, { s: am, gn: amg }); } }
+function sndThunder(far) { if (!sndOn() || !AC) return; const a = ac(), s = a.createBufferSource(); s.buffer = noiseBuf(); const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 260 - far * 140; const g2 = a.createGain(), t = a.currentTime;
+  g2.gain.setValueAtTime(0, t); g2.gain.linearRampToValueAtTime(.9 - far * .5, t + .05); g2.gain.exponentialRampToValueAtTime(.4, t + .7); g2.gain.exponentialRampToValueAtTime(.001, t + 3.5 + far * 2); s.connect(f); f.connect(g2); g2.connect(SG); s.start(); s.stop(t + 6); }
+const m3WxNow = () => { const w = st.ui.wx || 'clear'; return w === 'live' ? (m3Live ? m3Live.k : 'clear') : w; };
+// ---- snow cover from the elevation grid (snowline drops when it snows) ----
+let snowURL = null, snowAt = null;
+function snowImage(line) { if (!Q.el) return null; if (snowAt === line && snowURL) return snowURL; const q = Q.el, c = document.createElement('canvas'); c.width = q.w; c.height = q.h; const g = c.getContext('2d'), im = g.createImageData(q.w, q.h), o = im.data;
+  for (let y = 0; y < q.h; y++) for (let x = 0; x < q.w; x++) { const i = (y * q.w + x) * 4, e = q.d[i] * 256 + q.d[i + 1] - 500; if (e < line - 300) continue; const n = Math.sin(x * .9) * Math.sin(y * 1.1) * 60 + Math.sin(x * .23 + y * .31) * 90, k = Math.max(0, Math.min(1, (e + n - line) / 380)); if (!k) continue; o[i] = 246; o[i + 1] = 249; o[i + 2] = 255; o[i + 3] = Math.round(235 * Math.pow(k, .7)); }
+  g.putImageData(im, 0, 0); const c2 = document.createElement('canvas'); c2.width = q.w; c2.height = q.h; const g2 = c2.getContext('2d'); g2.scale(q.w / 1000, q.h / 1150); g2.clip(P2.country); g2.setTransform(1, 0, 0, 1, 0, 0); g2.filter = 'blur(1.2px)'; g2.drawImage(c, 0, 0); snowAt = line; return snowURL = c2.toDataURL('image/png'); }
+// ---- time of day + weather, v8 (replaces the earlier version) ----
+const TOD = { day: 'Day', gold: 'Sunset', night: 'Night', now: 'Now' }, WX = { clear: 'Clear', haze: 'Haze', fog: 'Fog', rain: 'Rain', storm: 'Storm', snow: 'Snow', sand: 'Sand', live: 'Live' };
+let m3Live = null, m3LiveT = 0;
+async function m3LiveWx() { if (!M3) return null; if (m3Live && performance.now() - m3LiveT < 6e5) return m3Live; const c = M3.getCenter();
+  try { const j = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat.toFixed(2)}&longitude=${c.lng.toFixed(2)}&current=weather_code,wind_speed_10m,visibility,temperature_2m`)).json(), q = j.current, w = q.weather_code;
+    m3Live = { k: w >= 95 ? 'storm' : w >= 71 && w <= 77 || w === 85 || w === 86 ? 'snow' : w >= 51 && w <= 67 || w >= 80 && w <= 82 ? 'rain' : w === 45 || w === 48 ? 'fog' : q.wind_speed_10m > 40 && q.visibility < 6000 ? 'sand' : w >= 2 || q.visibility < 10000 ? 'haze' : 'clear', t: q.temperature_2m }; m3LiveT = performance.now(); } catch (e) { m3Live = { k: 'clear', err: 1 }; }
+  return m3Live; }
+const isNight = () => todKind(st.ui.tod || 'day') === 'night';
+async function m3Sky() { if (!M3 || !m3Ready) return; if ((st.ui.wx || 'clear') === 'live') { const l = await m3LiveWx(), n = $('m3live'); if (n && l) n.textContent = l.err ? 'Live weather unavailable' : `Live: ${WX[l.k]}, ${Math.round(l.t)} °C at the map centre`; }
+  const tod = todKind(st.ui.tod || 'day'), wx = m3WxNow(), night = tod === 'night', gold = tod === 'gold', c = M3.getCenter(), date = todDate(st.ui.tod || 'day', c.lat, c.lng), sun = AS.sun(date, c.lat, c.lng), moon = AS.moon(date, c.lat, c.lng), il = AS.illum(date);
+  const P = (id, k, v) => { if (M3.getLayer(id)) try { M3.setPaintProperty(id, k, v); } catch (e) { } }, V = (id, on) => { if (M3.getLayer(id)) M3.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };
+  const wet = wx === 'rain' || wx === 'storm', dim = wx === 'fog' || wx === 'sand' || wet, moonUp = night && moon.alt > 0, moonK = moonUp ? il.frac * Math.min(1, moon.alt / 25) : 0;
+  P('satellite', 'raster-brightness-max', night ? .1 + .14 * moonK : gold ? .84 : wx === 'storm' ? .62 : dim ? .8 : 1); P('satellite', 'raster-brightness-min', 0);
+  P('satellite', 'raster-saturation', night ? -.7 : gold ? .14 : wx === 'snow' ? -.35 : wx === 'sand' ? -.15 : wet ? .12 : .06); P('satellite', 'raster-contrast', night ? .12 : gold ? .14 : wet ? .12 : dim ? -.08 : .06);
+  P('satellite', 'raster-hue-rotate', gold ? -8 : night ? 14 : 0);
+  // terrain shading lit by the real sun (or moon) for that time and place
+  const lightAz = night ? moon.az : sun.az, lowSun = Math.max(0, 1 - Math.max(0, sun.alt) / 40);
+  P('m3-hill', 'hillshade-illumination-direction', Math.round(lightAz) % 360); P('m3-hill', 'hillshade-exaggeration', night ? .15 + .45 * moonK : dim ? .2 : .3 + .35 * lowSun);
+  P('m3-hill', 'hillshade-highlight-color', night ? `rgba(190,205,255,${(.05 + .3 * moonK).toFixed(2)})` : gold ? 'rgba(255,186,110,.5)' : 'rgba(255,244,225,.3)'); P('m3-hill', 'hillshade-shadow-color', gold ? '#1d0f08' : night ? '#000' : '#24170c');
+  P('m3-mask', 'fill-color', night ? '#0b0c0f' : '#25272c');
+  for (const id of ['m3-lights', 'm3-glow-a', 'm3-glow-ah', 'm3-glow-b', 'm3-glow-bh', 'm3-lamps']) V(id, night);
+  V('m3-wx-tint', wx === 'sand' || wet || wx === 'snow'); P('m3-wx-tint', 'fill-color', wx === 'sand' ? '#c79a5c' : wx === 'snow' ? '#e9eef5' : '#1c2a36'); P('m3-wx-tint', 'fill-opacity', wx === 'sand' ? .28 : wx === 'snow' ? .12 : .18);
+  // snow on the ground: everywhere above the snowline (lower when it snows), mountains only in clear December weather
+  const line = wx === 'snow' ? 1350 : 2900, su = snowImage(line); if (su) { const s = M3.getSource('im-snow'); if (s) s.updateImage({ url: su, coordinates: m3Corners() }); else { M3.addSource('im-snow', { type: 'image', url: su, coordinates: m3Corners() }); M3.addLayer({ id: 'm3-snow', type: 'raster', source: 'im-snow', paint: { 'raster-opacity': .9, 'raster-fade-duration': 0 } }, 'm3-elev'); } P('m3-snow', 'raster-opacity', night ? .25 + .4 * moonK : .9); }
+  const F = { clear: { range: [1, 14], color: '#d7e3ee', 'horizon-blend': .06 }, haze: { range: [.4, 7], color: '#e6dcc8', 'horizon-blend': .18 }, fog: { range: [-.6, 2.2], color: '#cfd4d8', 'horizon-blend': .35 },
+    rain: { range: [0, 5], color: '#9aa3ab', 'horizon-blend': .25 }, storm: { range: [-.3, 3.5], color: '#5d6670', 'horizon-blend': .3 }, snow: { range: [0, 5], color: '#e9eef3', 'horizon-blend': .22 }, sand: { range: [-1, 1.4], color: '#c49a5e', 'horizon-blend': .45 } }[wx] || {};
+  const sky = night ? { 'high-color': '#08102a', 'space-color': '#01020a', 'star-intensity': 0, color: wx === 'clear' ? '#141a28' : '#22262e' } : gold ? { 'high-color': '#d9733a', 'space-color': '#24193a', 'star-intensity': 0, color: wx === 'clear' ? '#f0ad78' : F.color } : { 'high-color': wx === 'sand' ? '#a77d45' : wx === 'storm' ? '#3b444f' : dim ? '#8b97a3' : '#3a6fd8', 'space-color': '#05070c', 'star-intensity': 0 };
+  M3.setFog({ range: [1, 14], 'horizon-blend': .06, color: '#d7e3ee', ...F, ...sky });
+  if (M3.setRain) M3.setRain(wet ? { density: wx === 'storm' ? .9 : .55, intensity: wx === 'storm' ? 1 : .8, opacity: night ? .3 : .55, vignette: .3, color: night ? '#8a96b0' : '#c9d2dc' } : null);
+  if (M3.setSnow) M3.setSnow(wx === 'snow' ? { density: .75, intensity: .7, opacity: .95, vignette: .25, color: '#ffffff' } : null);
+  try { M3.setLights([{ id: 'amb', type: 'ambient', properties: { color: night ? '#5a6a9a' : gold ? '#ffd2b0' : '#ffffff', intensity: night ? .18 + .15 * moonK : gold ? .45 : dim ? .55 : .5 } },
+    { id: 'sun', type: 'directional', properties: { direction: [lightAz, Math.max(5, 90 - Math.max(night ? moon.alt : sun.alt, 3))], color: night ? '#b9c8ff' : gold ? '#ffb070' : '#fff8ee', intensity: night ? .25 * moonK : dim ? .35 : .75, 'cast-shadows': true, 'shadow-intensity': night ? .4 : .75 } }]); } catch (e) { }
+  m3Night(); sndAmb(); fxKick(); }
+// ---- night: lights only (map colours optional), lit buildings, street lamps ----
+function m3Night() { if (!M3 || !m3Ready) return; const n = isNight(), keep = !n || st.ui.nightCol, V = (id, on) => { if (M3.getLayer(id)) M3.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };
+  for (const [key] of ROADS) V('m3-r-' + key, keep && st.master.roads && st.roads[key]); for (const id of ['m3-rail', 'm3-railc']) V(id, keep && st.master.svc && st.svc.railbase);
+  for (const id of ['m3-svc', 'm3-svc-d', 'm3-svc-glow', 'm3-citybus', 'm3-tram']) V(id, keep);
+  const P = (id, k, v) => { if (M3.getLayer(id)) M3.setPaintProperty(id, k, v); }, hsh = ['%', ['to-number', ['coalesce', ['id'], 7]], 9];
+  P('m3-bld', 'fill-extrusion-color', n ? ['case', ['<', hsh, 3], ['match', hsh, 0, '#e3a85c', 1, '#c98d45', '#f0c27a'], '#1d1b19'] : bldPal()); P('m3-bld', 'fill-extrusion-flood-light-color', '#ffb45a'); P('m3-bld', 'fill-extrusion-flood-light-intensity', n ? .55 : 0); P('m3-bld', 'fill-extrusion-flood-light-ground-radius', n ? 6 : 0);
+  P('m3-bld', 'fill-extrusion-emissive-strength', n ? .9 : 0); P('m3-bld', 'fill-extrusion-vertical-gradient', !n); }
+let bldCity = '';
+function bldPal() { const c = M3.getCenter(), [wx, wy] = proj(c.lng, c.lat); let best = null, bd = 1e9; for (const t of D.cities) { const d = Math.hypot(t.x - wx, t.y - wy); if (d < bd) { bd = d; best = t; } }
+  const nm = best && bd < 25 * D.unitsPerKm ? best.name : ''; bldCity = nm; const hsh = ['%', ['to-number', ['coalesce', ['id'], 7]], 5];
+  const pal = /Marrakech/.test(nm) ? ['#c9805a', '#d08d63', '#b9714d', '#d9a07a', '#c27a55'] : /Chefchaouen/.test(nm) ? ['#7fa8d6', '#9cbde3', '#e8edf2', '#6f9bd0', '#b5cdea'] : /Fès|Meknès|Rabat|Salé|Tétouan|Essaouira|Asilah|Tangier|Casablanca/.test(nm) ? ['#ece6da', '#e2d7c2', '#f3efe6', '#d8c9ac', '#e9e1cf'] : ['#c9a77d', '#b98d63', '#d2b48c', '#a97f57', '#c49a6c'];
+  return ['match', hsh, 0, pal[0], 1, pal[1], 2, pal[2], 3, pal[3], pal[4]]; }
+// ---- extra layers: buildings, trees, traffic, trains, animals, flowing rivers, plane ----
+const MODELS = ['cessna', 'pusher', 'fighter', 'airliner', 'car', 'train', 'palm', 'tree', 'cedar', 'camel'];
+function m3Extra() { const L = o => M3.addLayer(o), S = id => M3.addSource(id, { type: 'geojson', data: FC([]) });
+  for (const n of MODELS) try { M3.addModel(n, absURL('m/' + n + '.glb')); } catch (e) { }
+  M3.addSource('m3wxt', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-21, 19], [2.5, 19], [2.5, 38], [-21, 38], [-21, 19]]] } } });
+  L({ id: 'm3-wx-tint', type: 'fill', source: 'm3wxt', layout: { visibility: 'none' }, paint: { 'fill-color': '#c79a5c', 'fill-opacity': .25 } });
+  L({ id: 'm3-river-flow', type: 'line', source: 'm3roads', filter: ['==', ['get', 'c'], 'river'], minzoom: 9, layout: { 'line-cap': 'butt' }, paint: { 'line-color': 'rgba(190,225,255,.75)', 'line-width': m3W(.8), 'line-dasharray': [0, 4, 3] } });
+  L({ id: 'm3-bld', type: 'fill-extrusion', source: 'm3ms', 'source-layer': 'building', minzoom: 14, filter: ['!=', ['get', 'underground'], 'true'], paint: { 'fill-extrusion-color': bldPal(), 'fill-extrusion-opacity': .96,
+    'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 14.8, ['coalesce', ['get', 'height'], ['+', 5, ['*', 2.6, ['%', ['to-number', ['coalesce', ['id'], 3]], 4]]]]], 'fill-extrusion-base': ['coalesce', ['get', 'min_height'], 0], 'fill-extrusion-ambient-occlusion-intensity': .35, 'fill-extrusion-vertical-gradient': true } });
+  M3.addSource('m3ms2', { type: 'vector', url: 'mapbox://mapbox.mapbox-streets-v8' });
+  L({ id: 'm3-lamps', type: 'line', source: 'm3ms2', 'source-layer': 'road', minzoom: 13, layout: { visibility: 'none', 'line-cap': 'round' }, filter: ['match', ['get', 'class'], ['primary', 'secondary', 'tertiary', 'street', 'street_limited', 'trunk'], true, false],
+    paint: { 'line-color': '#fff1c9', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1.6, 17, 5], 'line-dasharray': [0, 9], 'line-blur': .6, 'line-emissive-strength': 1 } });
+  for (const id of ['m3trees', 'm3cars', 'm3trains', 'm3animals', 'm3wild', 'm3plane', 'm3boom']) S(id);
+  const MD = (id, src, mz, extra = {}) => L({ id, type: 'model', source: src, minzoom: mz, layout: { 'model-id': ['get', 'mid'] }, paint: { 'model-rotation': ['get', 'rot'], 'model-translation': ['get', 'tr'], 'model-type': 'common-3d', 'model-cast-shadows': true, ...extra } });
+  MD('m3-trees', 'm3trees', 14.5); MD('m3-cars', 'm3cars', 15, { 'model-color': ['get', 'col'], 'model-color-mix-intensity': .85 }); MD('m3-trainsm', 'm3trains', 13.5, { 'model-color': ['get', 'col'], 'model-color-mix-intensity': .7 });
+  L({ id: 'm3-camels', type: 'model', source: 'm3animals', minzoom: 15.2, filter: ['==', ['get', 'mid'], 'camel'], layout: { 'model-id': 'camel' }, paint: { 'model-rotation': ['get', 'rot'], 'model-translation': ['get', 'tr'], 'model-type': 'common-3d', 'model-cast-shadows': true } }); MD('m3-plane', 'm3plane', 0, { 'model-emissive-strength': 0 });
+  L({ id: 'm3-cardots', type: 'circle', source: 'm3cars', minzoom: 12, maxzoom: 15.2, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 1.2, 15, 2.6], 'circle-color': ['get', 'dot'], 'circle-pitch-alignment': 'map', 'circle-emissive-strength': 1 } });
+  L({ id: 'm3-trains', type: 'symbol', source: 'm3trains', minzoom: 6.5, maxzoom: 14, layout: { 'icon-image': ['get', 'ic'], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 6.5, .7, 12, 1], 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 10.5, 'text-anchor': 'left', 'text-offset': [1.3, 0], 'text-optional': true }, paint: { 'text-color': '#bfefff', ...HALO } });
+  L({ id: 'm3-wild', type: 'symbol', source: 'm3wild', minzoom: 7.5, maxzoom: 13, layout: { 'icon-image': ['get', 'ic'], 'icon-allow-overlap': true, 'text-field': ['get', 'n'], 'text-font': FONTB, 'text-size': 11, 'text-anchor': 'left', 'text-offset': [1.35, 0], 'text-optional': true, 'text-max-width': 10 }, paint: { 'text-color': '#ffe7a8', ...HALO } });
+  L({ id: 'm3-animals', type: 'symbol', source: 'm3animals', minzoom: 12.5, filter: ['!=', ['get', 'mid'], 'camel'], layout: { 'icon-image': ['get', 'ic'], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 12.5, .6, 15, .85] } });
+  L({ id: 'm3-animals-c', type: 'symbol', source: 'm3animals', minzoom: 12.5, maxzoom: 15.2, filter: ['==', ['get', 'mid'], 'camel'], layout: { 'icon-image': ['get', 'ic'], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 12.5, .6, 15, .85] } });
+  L({ id: 'm3-boom', type: 'circle', source: 'm3boom', paint: { 'circle-radius': ['get', 'r'], 'circle-color': ['get', 'c'], 'circle-opacity': ['get', 'a'], 'circle-blur': .6, 'circle-pitch-alignment': 'viewport', 'circle-emissive-strength': 1 } });
+  let lsT = 0; const lsLater = () => { clearTimeout(lsT); lsT = setTimeout(lifeScan, 1200); setTimeout(() => { if (!CARS.length || !TREES.length) lifeScan(); }, 4000); };
+  M3.on('moveend', () => { if (!M3ON) return; lsLater(); const nm = bldCity; if (!isNight()) { const p = bldPal(); if (bldCity !== nm) M3.setPaintProperty('m3-bld', 'fill-extrusion-color', p); } });
+  m3Night(); lifeScan(); fxKick(); }
+// ---- wildlife and people-with-animals, where they are typically seen (not live tracking) ----
+const WILD = [
+  { n: 'Camel caravans', e: '🐪', c: '#e3b76a', lat: 31.135, lon: -3.985, r: 2600, k: 4, g: 5, v: 1.25, cara: 1, note: 'Dromedary caravans walk guests into the Erg Chebbi dunes around sunset and back at sunrise.' },
+  { n: 'Camel caravans', e: '🐪', c: '#e3b76a', lat: 29.84, lon: -6.2, r: 3500, k: 3, g: 5, v: 1.2, cara: 1, note: 'Erg Chigaga camps are reached by 4x4 or camel from M\'Hamid; caravans cross the dunes morning and evening.' },
+  { n: 'Camel rides', e: '🐪', c: '#e3b76a', lat: 31.44, lon: -8.18, r: 1800, k: 2, g: 4, v: 1.2, cara: 1, note: 'Agafay\'s stony desert has camel rides and camps 40 minutes from Marrakech.' },
+  { n: 'Camel and horse rides on the beach', e: '🐎', c: '#d9a066', lat: 31.488, lon: -9.763, r: 900, k: 3, g: 1, v: 1.4, note: 'Camels and horses walk the sands south of Essaouira; agree the price before getting on.' },
+  { n: 'Barbary macaques', e: '🐒', c: '#a2d729', lat: 33.43, lon: -5.18, r: 700, k: 14, v: .35, note: 'Wild Barbary macaques (endangered) live in the Middle Atlas cedar forest; Cèdre Gouraud is the usual stop. Don\'t feed them.' },
+  { n: 'Barbary macaques', e: '🐒', c: '#a2d729', lat: 35.2, lon: -5.18, r: 1500, k: 8, v: .3, note: 'Macaques also live in the Talassemtane National Park forests near Chefchaouen and Akchour.' },
+  { n: 'Goats in argan trees', e: '🐐', c: '#c7e07a', lat: 31.49, lon: -9.52, r: 300, k: 9, v: .05, tree: 1, note: 'Goats climbing argan trees along the Marrakech–Essaouira road; some are staged for tips.' },
+  { n: 'Northern bald ibis', e: '🐦', c: '#9ad1ff', lat: 30.06, lon: -9.66, r: 2500, k: 10, v: .6, note: 'Souss-Massa National Park shelters most of the world\'s wild northern bald ibis.' },
+  { n: 'Flamingos', e: '🦩', c: '#ff9ac0', lat: 34.85, lon: -6.27, r: 2200, k: 18, v: .25, note: 'Greater flamingos winter on the Merja Zerga lagoon at Moulay Bousselham.' },
+  { n: 'Flamingos', e: '🦩', c: '#ff9ac0', lat: 28.03, lon: -12.25, r: 3000, k: 12, v: .25, note: 'Khnifiss lagoon (Naila) hosts flamingos and other waterbirds.' },
+  { n: 'Storks on the walls', e: '🐦', c: '#9ad1ff', lat: 31.6185, lon: -7.9855, r: 150, k: 8, v: .02, nest: 1, note: 'White storks nest on the walls of El Badi Palace, Marrakech.' },
+  { n: 'Storks on the walls', e: '🐦', c: '#9ad1ff', lat: 34.007, lon: -6.821, r: 150, k: 8, v: .02, nest: 1, note: 'White storks nest on the ruins of the Chellah, Rabat.' },
+  { n: 'Mules and donkeys', e: '🫏', c: '#cfb08a', lat: 34.064, lon: -4.976, r: 500, k: 10, v: .9, note: 'Mules and donkeys still carry goods through the car-free lanes of the Fès medina.' },
+  { n: 'Mules on the trails', e: '🫏', c: '#cfb08a', lat: 31.135, lon: -7.918, r: 1500, k: 6, v: 1.0, note: 'Mules carry bags between Imlil and the Toubkal refuge.' },
+  { n: 'Horse carriages', e: '🐎', c: '#d9a066', lat: 31.6245, lon: -7.9935, r: 600, k: 6, v: 2.2, note: 'Calèches (horse carriages) wait near the Koutoubia for city tours.' },
+  { n: 'Snake charmers', e: '🐍', c: '#7fd17a', lat: 31.6259, lon: -7.9891, r: 60, k: 4, v: .02, note: 'Snake charmers and monkey handlers work Jemaa el-Fna; animal-welfare groups advise against paying for photos.' },
+  { n: 'Cats of Chefchaouen', e: '🐈', c: '#9cbde3', lat: 35.1688, lon: -5.2636, r: 350, k: 12, v: .4, note: 'Street cats are everywhere in the blue medina.' },
+  { n: 'Dolphins in the Strait', e: '🐬', c: '#7ec8ff', lat: 35.95, lon: -5.6, r: 6000, k: 8, v: 3, note: 'Dolphins are often seen in the Strait of Gibraltar, including from the Tangier ferries.' },
+  { n: 'Sheep and goat herds', e: '🐑', c: '#e8e8e8', lat: 32.15, lon: -5.64, r: 2500, k: 14, v: .5, note: 'Amazigh herders move flocks across the plateaus around Imilchil.' }];
+const WINIT = () => WILD.forEach((w, i) => { w.i = i; const m = Math.cos(w.lat * Math.PI / 180) * 111320; w.m = m; w.a = [];
+  for (let j = 0; j < w.k * (w.g || 1); j++) { const r = w.r * Math.sqrt(Math.random()), t = Math.random() * 7; w.a.push({ x: Math.cos(t) * r, y: Math.sin(t) * r, h: Math.random() * 360, gi: Math.floor(j / (w.g || 1)), slot: j % (w.g || 1) }); }
+  if (w.cara) w.lead = Array.from({ length: w.k }, (_, gi) => ({ ang: Math.random() * 7, dir: gi % 2 ? 1 : -1, rad: w.r * (.45 + Math.random() * .45), trail: [] })); });
+function wildStep(dt) { for (const w of WILD) { if (!w.a) WINIT();
+  if (w.cara) { const cur = (L, a) => [Math.cos(a) * L.rad + Math.sin(a * 3) * 80, Math.sin(a) * L.rad * .7]; w.lead.forEach(L => { L.ang += L.dir * w.v * dt / L.rad; });
+    for (const A of w.a) { const L = w.lead[A.gi], a = L.ang - L.dir * A.slot * 5 / L.rad, p = cur(L, a), q = cur(L, a - L.dir * .002); A.x = p[0]; A.y = p[1]; A.h = (Math.atan2(p[0] - q[0], p[1] - q[1]) * 180 / Math.PI + 360) % 360; } }
+  else for (const A of w.a) { A.h += (Math.random() - .5) * 40 * dt; const d = w.v * dt * (w.nest ? (Math.random() < .002 ? 400 : 0) : 1), h = A.h * Math.PI / 180; A.x += Math.sin(h) * d; A.y += Math.cos(h) * d; if (Math.hypot(A.x, A.y) > w.r) { A.h = (Math.atan2(-A.x, -A.y) * 180 / Math.PI + 360) % 360; } } } }
+const wildLL = (w, A) => [w.lon + A.x / w.m, w.lat + A.y / 111320];
+const wildNear = (lat, lon, km = 20) => WILD.filter(w => Math.hypot((w.lat - lat) * 111, (w.lon - lon) * 111 * Math.cos(lat * Math.PI / 180)) < km);
+function wildHTML(h) { const ll = llOf(h); if (!ll) return ''; const ws = wildNear(ll[0], ll[1], h.t === 'c' ? 30 : 15); if (!ws.length) return '';
+  return ws.map(w => `<div class="row" style="align-items:flex-start"><span style="font-size:20px;line-height:1">${w.e}</span><span><b style="color:#fff">${esc(w.n)}</b><br><small>${esc(w.note)}</small></span></div>`).join('') + '<p class="src">Typical sightings, not live tracking. On the map they move at real walking/flying speeds.</p>'; }
+// ---- trains on the tracks, running to a simple timetable (evenly spaced departures 06:00–21:30, Morocco time) ----
+let TRS = null;
+function trainsInit() { if (!TR) return; TRS = TR.trains.map(t => { const pts = [], cum = [], tm = []; let dk = 0, tt = 0;
+  t.segs.forEach(([a, b, km, min, g], si) => { const seg = g.map(p => unproj(p[0], p[1])); let L = 0; for (let i = 1; i < seg.length; i++) L += havLL(seg[i - 1], seg[i]); seg.forEach((p, i) => { if (si && !i) return; let l = 0; for (let j = 1; j <= i; j++) l += havLL(seg[j - 1], seg[j]); pts.push(p); cum.push(dk + l); tm.push(tt + (L ? l / L : 0) * min); }); dk += L; tt += min + 2; });
+  return { t, pts, cum, tm, T: tt - 2 }; }); }
+const havLL = (a, b) => hav(a[0], a[1], b[0], b[1]);
+function trainsNow() { if (!TRS) trainsInit(); if (!TRS) return []; const n = new Date(), mins = ((n.getUTCHours() * 60 + n.getUTCMinutes() + MAoff() + 1440) % 1440) + n.getUTCSeconds() / 60, out = [];
+  for (const R of TRS) { const k = R.t.perDay || 4, span = 930; for (let dir = 0; dir < 2; dir++) for (let i = 0; i < k; i++) { const dep = 360 + (k > 1 ? i * span / (k - 1) : 0) + dir * 7, el = mins - dep; if (el < 0 || el > R.T) continue;
+      const tq = dir ? R.T - el : el; let j = 1; while (j < R.tm.length - 1 && R.tm[j] < tq) j++; const f = R.tm[j] > R.tm[j - 1] ? (tq - R.tm[j - 1]) / (R.tm[j] - R.tm[j - 1]) : 0, a = R.pts[j - 1], b = R.pts[j], p = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+      let hd = Math.atan2((b[0] - a[0]) * Math.cos(p[1] * Math.PI / 180), b[1] - a[1]) * 180 / Math.PI; if (dir) hd += 180; out.push({ p, hd: (hd + 360) % 360, hs: R.t.kind === 'hs', n: R.t.name, to: dir ? R.t.stops[0][0] : R.t.stops[R.t.stops.length - 1][0] }); } }
+  return out; }
+// ---- traffic: cars on the real roads in view, at typical speeds; headlights at night ----
+let lifeRoads = [], CARS = [], TREES = [];
+const CLSV = { motorway: 31, trunk: 25, motorway_link: 15, trunk_link: 15, primary: 18, secondary: 15, tertiary: 12, street: 8, street_limited: 6 }, CARC = ['#f2f2f2', '#f2f2f2', '#c9ccd1', '#8b9098', '#2b2f36', '#a8202a', '#1f4e9c', '#e3d2a6', '#c9b37a'];
+function lifeScan() { if (!M3 || !m3Ready) return; const z = M3.getZoom();
+  if (z >= 12 && st.ui.life !== 0) { const fs = M3.querySourceFeatures('m3ms', { sourceLayer: 'road', filter: ['match', ['get', 'class'], Object.keys(CLSV), true, false] }), b = M3.getBounds(), roads = [];
+    for (const f of fs) { const lines = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : []; for (const l of lines) { if (l.length < 2 || !b.contains(l[0])) continue; const seg = []; let L = 0; for (let i = 1; i < l.length; i++) { const d = havLL(l[i - 1], l[i]) * 1000; seg.push(d); L += d; } if (L > 30) roads.push({ l, seg, L, v: CLSV[f.properties.class] || 10, w: L * (CLSV[f.properties.class] || 10) }); } }
+    lifeRoads = roads; const tw = roads.reduce((a, r) => a + r.w, 0), N = Math.min(260, Math.round(roads.length * 1.2));
+    const pick = () => { let x = Math.random() * tw; for (const r of roads) { x -= r.w; if (x <= 0) return r; } return roads[0]; };
+    CARS = tw ? Array.from({ length: N }, () => { const r = pick(); return { r, s: Math.random() * r.L, d: Math.random() < .5 ? 1 : -1, v: r.v * (.75 + Math.random() * .4), col: CARC[Math.floor(Math.random() * CARC.length)] }; }) : []; CARS.pick = pick; }
+  else { lifeRoads = []; CARS = []; }
+  if (z >= 14.3 && st.ui.trees !== 0) { const fs = M3.querySourceFeatures('m3ms', { sourceLayer: 'landuse', filter: ['match', ['get', 'class'], ['wood', 'scrub', 'park', 'agriculture', 'grass'], true, false] }), b = M3.getBounds(), out = [], el0 = M3.queryTerrainElevation(M3.getCenter()) || 0;
+    const den = { wood: 90, park: 260, scrub: 700, agriculture: 520, grass: 2200 };
+    for (const f of fs) { if (out.length > 2600) break; const cls = f.properties.class; if (cls === 'agriculture' && !/orchard|vineyard|plant/.test(f.properties.type || '')) continue; const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : [];
+      for (const P of polys) { const ring = P[0]; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        const area = (x1 - x0) * 111320 * Math.cos(y0 * Math.PI / 180) * (y1 - y0) * 111320, n = Math.min(400, Math.round(area / den[cls]));
+        for (let i = 0; i < n && out.length < 2600; i++) { const p = [x0 + Math.random() * (x1 - x0), y0 + Math.random() * (y1 - y0)]; if (!b.contains(p) || !inRing(p, ring)) continue;
+          const sp = p[1] < 32.3 && Math.random() < .7 ? 'palm' : p[1] > 32.6 && el0 > 1300 ? 'cedar' : 'tree', s = .75 + Math.random() * .6; out.push({ type: 'Feature', properties: { mid: sp, rot: [0, 0, Math.random() * 360], sc: [s, s, s], tr: [0, 0, 0] }, geometry: { type: 'Point', coordinates: p } }); } } }
+    TREES = out; M3.getSource('m3trees').setData(FC(out)); } else if (TREES.length) { TREES = []; M3.getSource('m3trees').setData(FC([])); } }
+const inRing = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+const atRoad = (r, s) => { let i = 0; while (i < r.seg.length - 1 && s > r.seg[i]) { s -= r.seg[i]; i++; } const f = Math.max(0, Math.min(1, s / r.seg[i])), a = r.l[i], b = r.l[i + 1]; return { p: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], h: (Math.atan2((b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), b[1] - a[1]) * 180 / Math.PI + 360) % 360 }; };
+// ---- the effects loop (runs only while 3D is open and something moves) ----
+let fxRaf = 0, fxLast = 0, fxData = 0, flowStep = 0, flowT = 0;
+const FLOW = [[0, 4, 3], [.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, .5], [3, 4, 0], [0, .5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, .5]];
+const fxKick = () => { if (!fxRaf && M3ON) fxRaf = requestAnimationFrame(fxLoop); };
+function fxLoop(now) { fxRaf = 0; if (!M3ON || !M3 || !m3Ready) { const c = $('m3sky'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); return; }
+  const dt = Math.min(.1, (now - (fxLast || now)) / 1000); fxLast = now; let busy = skyDraw(now); const z = M3.getZoom(), life = st.ui.life !== 0;
+  if (life) { wildStep(dt); busy = true; for (const c of CARS) { c.s += c.d * c.v * dt; if (c.s < 0 || c.s > c.r.L) { const r = CARS.pick ? CARS.pick() : c.r; c.r = r; c.s = Math.random() * r.L; } } }
+  if (z >= 9 && st.base.rivers && now - flowT > 70) { flowT = now; flowStep = (flowStep + 1) % FLOW.length; if (M3.getLayer('m3-river-flow')) M3.setPaintProperty('m3-river-flow', 'line-dasharray', FLOW[flowStep]); busy = true; }
+  if (now - fxData > 66) { fxData = now; const night = isNight();
+    if (life) { const cf = []; for (const c of CARS) { const a = atRoad(c.r, c.s), hd = c.d > 0 ? a.h : (a.h + 180) % 360, off = 1.8 / 111320, hr = hd * Math.PI / 180, p = [a.p[0] + Math.cos(hr) * off / Math.cos(a.p[1] * Math.PI / 180), a.p[1] - Math.sin(hr) * off];
+        cf.push({ type: 'Feature', properties: { mid: 'car', rot: [0, 0, hd], sc: [1, 1, 1], tr: [0, 0, 0], col: c.col, dot: night ? '#fff3c4' : c.col }, geometry: { type: 'Point', coordinates: p } }); } M3.getSource('m3cars').setData(FC(cf));
+      const tf = trainsNow().map(t => ({ type: 'Feature', properties: { mid: 'train', rot: [0, 0, t.hd], sc: [1, 1, 1], tr: [0, 0, 0], col: t.hs ? '#ffffff' : '#c9ccd1', ic: icon(t.hs ? C.cyan : '#d8c8ff', t.hs ? '🚄' : '🚆'), n: `${t.hs ? 'Al Boraq' : 'Train'} → ${t.to}` }, geometry: { type: 'Point', coordinates: t.p } }));
+      M3.getSource('m3trains').setData(FC(tf));
+      const af = [], wf = []; for (const w of WILD) { wf.push(PTF(...proj(w.lon, w.lat), { ic: icon(w.c, w.e), n: w.n })); for (const A of w.a || []) { const p = wildLL(w, A); af.push({ type: 'Feature', properties: { ic: icon(w.c, w.e), mid: w.e === '🐪' ? 'camel' : '', rot: [0, 0, A.h], sc: [1, 1, 1], tr: [0, 0, w.tree ? 2.5 : 0] }, geometry: { type: 'Point', coordinates: p } }); } }
+      M3.getSource('m3animals').setData(FC(af)); M3.getSource('m3wild').setData(FC(wf)); }
+    else for (const id of ['m3cars', 'm3trains', 'm3animals', 'm3wild']) M3.getSource(id).setData(FC([])); }
+  if (FL) busy = true; if (busy || life) fxRaf = requestAnimationFrame(fxLoop); }
+// ================= flight simulator =================
+// Simplified real physics: lift and drag from speed, air density and angle of attack, thrust per engine type, gravity; stalls, landings and crashes on the real terrain.
+const PLANES = {
+  cessna: { n: 'Cessna 172', e: '🛩️', m: 1000, S: 16.2, CLa: 5.1, CL0: .3, CLmax: 1.55, CD0: .032, k: .055, P: 120e3, T0: 2600, eng: 'prop', roll: 65, pitch: 26, yaw: 16, vr: 28, vmax: 75, vsi: 3.5, gear: 1.25, chase: 22, rpm: [700, 2700] },
+  pusher: { n: 'Pusher ultralight', e: '🪂', m: 450, S: 15, CLa: 4.8, CL0: .35, CLmax: 1.5, CD0: .05, k: .06, P: 60e3, T0: 1500, eng: 'prop', roll: 75, pitch: 32, yaw: 20, vr: 17, vmax: 45, vsi: 3, gear: 1.0, chase: 16, rpm: [900, 5800] },
+  fighter: { n: 'Fighter jet', e: '✈️', m: 12000, S: 28, CLa: 3.6, CL0: .05, CLmax: 1.4, CD0: .021, k: .12, Tmax: 125e3, eng: 'jet', roll: 230, pitch: 30, yaw: 12, vr: 75, vmax: 600, vsi: 5, gear: 1.6, chase: 40, rpm: [60, 105] },
+  airliner: { n: 'Passenger jet (A320-like)', e: '🛫', m: 64000, S: 122, CLa: 5.2, CL0: .25, CLmax: 2.3, CD0: .024, k: .045, Tmax: 230e3, eng: 'airliner', roll: 22, pitch: 5, yaw: 4, vr: 74, vmax: 250, vsi: 3.5, gear: 3.8, chase: 95, rpm: [20, 100] } };
+const RWY = { CMN: 175, RAK: 100, FEZ: 90, TNG: 100, AGA: 90, RBA: 30, ESU: 160, OZZ: 120, NDR: 80, OUD: 130, ERH: 90, TTU: 100, AHU: 60, VIL: 20, EUN: 180, GLN: 90, TTA: 90, BEM: 90, SII: 90 };
+let FL = null; const KEY = {};
+addEventListener('keydown', e => { if (!FL || typing()) return; if (e.code === 'Escape') { flyStop(); return; } KEY[e.code] = 1;
+  if (e.code === 'KeyV') FL.view = FL.view === 'chase' ? 'pilot' : 'chase'; if (e.code === 'KeyG') FL.gearUp = !FL.gearUp; if (e.code === 'KeyF') FL.flaps = (FL.flaps + 1) % 3; if (e.code === 'KeyR') flyRespawn(); if (e.code === 'KeyM') { st.ui.snd = st.ui.snd ? 0 : 1; save(); engSnd(); sndAmb(); }
+  if (/^Arrow|^Key[WASDQEZXB]$|ShiftLeft|ControlLeft|Space|Equal|Minus/.test(e.code)) e.preventDefault(); }, true);
+addEventListener('keyup', e => { KEY[e.code] = 0; }, true); addEventListener('blur', () => { for (const k in KEY) KEY[k] = 0; });
+function flyMenu() { const P = $('fmenu'); if (!M3 || !m3Ready) return; const cur = st.ui.plane || 'cessna', ap = D.airports.filter(a => unproj(...a.xy)[1] > 27.6), c = M3.getCenter();
+  ap.sort((a, b) => { const [la, lo] = [unproj(...a.xy)[1], unproj(...a.xy)[0]], [lb, lob] = [unproj(...b.xy)[1], unproj(...b.xy)[0]]; return Math.hypot(la - c.lat, lo - c.lng) - Math.hypot(lb - c.lat, lob - c.lng); });
+  P.innerHTML = `<div class="fmh"><b>Fly over Morocco</b><button class="ib" id="fmx" aria-label="Close">${SVG.x}</button></div><div class="m3lab">Aircraft</div><div class="fpl">${Object.entries(PLANES).map(([k, p]) => `<button data-pl="${k}" aria-pressed="${k === cur}"><span>${p.e}</span>${esc(p.n)}</button>`).join('')}</div>
+    <div class="m3lab">View</div><div class="seg m3seg"><button data-fv="chase" aria-pressed="${(st.ui.fview || 'chase') === 'chase'}">Behind the plane</button><button data-fv="pilot" aria-pressed="${st.ui.fview === 'pilot'}">Cockpit (as before)</button></div>
+    <div class="m3lab">Start</div><div class="seg m3seg"><button data-fs="air" aria-pressed="${(st.ui.fstart || 'air') === 'air'}">In the air, here</button><button data-fs="rwy" aria-pressed="${st.ui.fstart === 'rwy'}">On a runway</button></div>
+    <select id="fap" style="${st.ui.fstart === 'rwy' ? '' : 'display:none'}">${ap.map(a => `<option value="${esc(a.code)}">${esc(a.code)} · ${esc(a.name)}</option>`).join('')}</select>
+    <div class="m3lab">Sound</div><div class="seg m3seg"><button data-fsnd="1" aria-pressed="${!!st.ui.snd}">On</button><button data-fsnd="0" aria-pressed="${!st.ui.snd}">Off</button></div>
+    <button class="lnk fgo" id="fgo"><b>Take off</b></button><p class="note">${MOBILE() ? 'Left pad: pitch and roll. Right slider: throttle.' : 'Arrows or W/S, A/D: pitch and roll · Q/E: rudder · Shift/Ctrl: throttle · F: flaps · G: gear · B: brakes · V: view · R: restart · M: sound · Esc: exit'}</p>`;
+  P.classList.add('on'); $('fmx').onclick = () => P.classList.remove('on');
+  P.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => { st.ui.plane = b.dataset.pl; save(); flyMenu(); }); P.querySelectorAll('[data-fv]').forEach(b => b.onclick = () => { st.ui.fview = b.dataset.fv; save(); flyMenu(); });
+  P.querySelectorAll('[data-fs]').forEach(b => b.onclick = () => { st.ui.fstart = b.dataset.fs; save(); flyMenu(); }); P.querySelectorAll('[data-fsnd]').forEach(b => b.onclick = () => { st.ui.snd = +b.dataset.fsnd; save(); if (st.ui.snd) ac(); flyMenu(); sndAmb(); });
+  $('fgo').onclick = () => { const code = $('fap').value; P.classList.remove('on'); flyStart(st.ui.fstart === 'rwy' ? code : null); }; }
+const ENU = (lng, lat) => ({ x0: lng, y0: lat, mx: 111320 * Math.cos(lat * Math.PI / 180) });
 
-window.APP = { fly: () => flyStart(), get FL() { return FL; }, set3D: v => set3D(v), get M3() { return M3; }, get M3ON() { return M3ON; }, get P2() { return P2; }, get ECON() { return ECON; }, fitReg: r => { const pts = D.cities.filter(c => inReg(c, r)).map(c => [c.x, c.y]); if (pts.length) fitPts(pts); }, _view: () => ({ ...view, under: unproj((1000 - view.x) / view.k, (300 - view.y) / view.k), W, H }), get MB() { return MB; }, get mbState() { return { mbReady, mbFail }; }, gsrc, VERSION, get D() { return D; }, get TR() { return TR; }, get PT() { return PT; }, get st() { return st; }, get GAL() { return GAL; }, get PH() { return PH; }, set PH(v) { }, get page() { return page; }, C, CATS, OSMK, TIERS, LCN, SVG, PAGEN, esc, clean, norm, fmt, money, cadRange, gm, gpin, gdir, gsearch, wiki, yt, bookingURL, unproj, proj, hav, sun, climAt, elevAt, overlays, req, fit, fitPts, flyTo, home, openSel, goTo, showPage, setPage, acBox, searchIdx, xyOf, llOf, nameOf, fetchBin, emo, save, ui, closePanel, scoreCol, tile, applyBody, settle, presetBar, wirePreset, sheetTo, getP, setP, MOBILE };
+// the plane itself is drawn with three.js (proper metal/glass materials and reflections), anchored to the map at its real altitude
+let P3 = null;
+// the map's near clipping plane grows with height above ground, so the chase camera sits further back and the plane is drawn proportionally larger (same picture, never clipped)
+const CHK = () => !FL ? 1 : Math.max(1, Math.min(6, (FL.alt - (M3.queryTerrainElevation([FL.lng, FL.lat]) ?? 0)) / 160));
+async function plane3() { if (P3) return P3; const THREE = await import('three'), { GLTFLoader } = await import('./lib/jsm/loaders/GLTFLoader.js'), { RoomEnvironment } = await import('./lib/jsm/environments/RoomEnvironment.js');
+  return P3 = { THREE, loader: new GLTFLoader(), Room: RoomEnvironment, models: {} }; }
+const planeLayer = () => ({ id: 'm3-plane3', type: 'custom', renderingMode: '3d',
+  onAdd(map, gl) { const T = P3.THREE; this.cam = new T.Camera(); this.scene = new T.Scene(); this.r = new T.WebGLRenderer({ canvas: map.getCanvas(), context: gl, antialias: true }); this.r.autoClear = false;
+    try { const pm = new T.PMREMGenerator(this.r); this.scene.environment = pm.fromScene(new P3.Room(), .04).texture; } catch (e) { }
+    this.sun = new T.DirectionalLight(0xffffff, 2.4); this.scene.add(this.sun); this.hemi = new T.HemisphereLight(0xdde8ff, 0x6b5a45, 1.0); this.scene.add(this.hemi);
+    this.g = new T.Group(); this.g.rotation.order = 'ZXY'; this.scene.add(this.g); this.cur = null; },
+  render(gl, matrix) { if (!FL || !P3) return; const T = P3.THREE, id = st.ui.plane || 'cessna', rd = Math.PI / 180;
+    if (this.cur !== id) { this.cur = id; this.g.clear(); const add = o => { const c = o.clone(); c.rotation.x = Math.PI / 2; this.g.add(c); };
+      if (P3.models[id]) add(P3.models[id]); else P3.loader.load(absURL('m/' + id + '.glb'), r => { P3.models[id] = r.scene; if (this.cur === id) add(r.scene); }); }
+    this.g.visible = FL.view === 'chase' && !(FL.crashed && performance.now() - FL.crashed > 1200); if (!this.g.visible) return;
+    this.g.rotation.set(FL.pitch * rd, FL.roll * rd, -FL.hdg * rd); const k = CHK(); this.g.scale.set(k, k, k);
+    const c = M3.getCenter(), dt = todDate(st.ui.tod || 'day', c.lat, c.lng), night = isNight(), sp = night ? AS.moon(dt, c.lat, c.lng) : AS.sun(dt, c.lat, c.lng), az = sp.az * rd, al = Math.max(.05, sp.alt * rd);
+    this.sun.position.set(Math.sin(az) * Math.cos(al), Math.cos(az) * Math.cos(al), Math.sin(al)); this.sun.intensity = night ? .35 : 2.4; this.hemi.intensity = night ? .25 : 1.0; this.sun.color.set(todKind(st.ui.tod || 'day') === 'gold' ? 0xffb070 : 0xffffff);
+    const mc = mapboxgl.MercatorCoordinate.fromLngLat([FL.lng, FL.lat], FL.alt), s = mc.meterInMercatorCoordinateUnits();
+    this.cam.projectionMatrix = new T.Matrix4().fromArray(matrix).multiply(new T.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new T.Vector3(s, -s, s)));
+    this.r.resetState(); this.r.clearDepth(); this.r.render(this.scene, this.cam); } }); // the map's own depth (terrain) would hide the plane, so it is drawn on top with its own depth
+async function flyStart(apCode) { try { await plane3(); if (M3 && !M3.getLayer('m3-plane3')) M3.addLayer(planeLayer()); } catch (e) { console.warn('3D plane unavailable', e); }
+  flyStart2(apCode); }
+function flyStart2(apCode) { if (!M3 || !m3Ready) return; if (FL) flyStop(true); m3Spin = null; ac && st.ui.snd && ac(); const A = PLANES[st.ui.plane || 'cessna'];
+  let lng, lat, alt, hdg, v, ground = false; const c = M3.getCenter();
+  if (apCode) { const a = D.airports.find(x => x.code === apCode); [lng, lat] = unproj(...a.xy); hdg = RWY[apCode] ?? 90; v = 0; ground = true; alt = 0; }
+  else { hdg = M3.getBearing(); const hb = hdg * Math.PI / 180; lng = c.lng - 4000 * Math.sin(hb) / (111320 * Math.cos(c.lat * Math.PI / 180)); lat = c.lat - 4000 * Math.cos(hb) / 111320; alt = null; v = A.vr * 1.8; }
+  FL = { A, lng, lat, alt, hdg, pitch: 0, roll: 0, vel: null, v, thr: ground ? 0 : .75, flaps: 0, gearUp: !ground, brake: 0, ground, crashed: 0, view: st.ui.fview || 'chase', t: performance.now(), msg: '', msgT: 0, camH: hdg, stall: 0, aoa: 0, vs: 0, start: apCode, fixed: 0, rpm: 0 };
+  M3.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); for (const h of ['dragPan', 'touchZoomRotate', 'keyboard', 'doubleClickZoom', 'touchPitch', 'scrollZoom']) M3[h].disable();
+  document.body.classList.add('flying'); $('fhud').classList.add('on'); flyHudInit(); flyDeclutter(1); engSnd(); requestAnimationFrame(flyStep); }
+function flyRespawn() { if (!FL) return; const s = FL.start, keep = { lng: FL.lng, lat: FL.lat, hdg: FL.hdg }; flyStop(true); if (s) flyStart(s); else { M3.jumpTo({ center: [keep.lng, keep.lat], bearing: keep.hdg }); flyStart(null); } }
+const flyDeclutter = on => { for (const l of M3.getStyle().layers) if (/^m3-(pt|ptl|place|street|sh)-/.test(l.id)) M3.setLayoutProperty(l.id, 'visibility', on ? 'none' : 'visible'); };
+function flyStep(now) { if (!FL) return; const F = FL, A = F.A, dtAll = Math.min(.06, (now - F.t) / 1000); F.t = now; const g = 9.81;
+  const gr = M3.queryTerrainElevation([F.lng, F.lat]) ?? 0; if (F.alt === null) F.alt = gr + 900; if (F.ground && F.alt < gr + A.gear) F.alt = gr + A.gear;
+  // controls (keyboard + touch)
+  const tc = F.touch || { x: 0, y: 0 }; const pin = (KEY.ArrowDown || KEY.KeyS ? 1 : 0) - (KEY.ArrowUp || KEY.KeyW ? 1 : 0) + tc.y * -1, rin = (KEY.ArrowRight || KEY.KeyD ? 1 : 0) - (KEY.ArrowLeft || KEY.KeyA ? 1 : 0) + tc.x, yin = (KEY.KeyE || KEY.KeyX ? 1 : 0) - (KEY.KeyQ || KEY.KeyZ ? 1 : 0);
+  if (KEY.ShiftLeft || KEY.ShiftRight || KEY.Equal) F.thr = Math.min(1, F.thr + .5 * dtAll); if (KEY.ControlLeft || KEY.ControlRight || KEY.Minus) F.thr = Math.max(0, F.thr - .5 * dtAll); if (F.tthr != null) F.thr = F.tthr; F.brake = KEY.KeyB || KEY.Space ? 1 : 0;
+  const steps = Math.max(1, Math.ceil(dtAll / .008)), dt = dtAll / steps;
+  for (let s = 0; s < steps && !F.crashed; s++) { const rho = 1.225 * Math.exp(-F.alt / 8500), h = F.hdg * Math.PI / 180, th = F.pitch * Math.PI / 180, ph = F.roll * Math.PI / 180;
+    const fw = [Math.sin(h) * Math.cos(th), Math.cos(h) * Math.cos(th), Math.sin(th)], u0 = [-Math.sin(h) * Math.sin(th), -Math.cos(h) * Math.sin(th), Math.cos(th)], r0 = [Math.cos(h), -Math.sin(h), 0], up = u0.map((v, i) => v * Math.cos(ph) + r0[i] * Math.sin(ph));
+    if (!F.vel) F.vel = fw.map(x => x * F.v); const V = F.vel, v = Math.hypot(...V) || .001, vh = V.map(x => x / v), q = .5 * rho * v * v;
+    F.aoa = Math.atan2(-(V[0] * up[0] + V[1] * up[1] + V[2] * up[2]), V[0] * fw[0] + V[1] * fw[1] + V[2] * fw[2]); const aStall = (A.CLmax - A.CL0) / A.CLa + .03;
+    let CL = A.CL0 + A.CLa * F.aoa + F.flaps * .35; F.stall = F.aoa > aStall && !F.ground ? 1 : 0; if (F.stall) CL = Math.max(.2, A.CLmax - (F.aoa - aStall) * 4); CL = Math.max(-1.2, Math.min(A.CLmax + F.flaps * .35, CL));
+    const CD = A.CD0 + A.k * CL * CL + F.flaps * .025 + (F.gearUp ? 0 : .012), Lm = q * A.S * CL, Dm = q * A.S * CD;
+    let lh = up.map((x, i) => x - (up[0] * vh[0] + up[1] * vh[1] + up[2] * vh[2]) * vh[i]); const ll = Math.hypot(...lh) || 1; lh = lh.map(x => x / ll);
+    const T = A.eng === 'prop' ? Math.min(A.T0, A.P * .8 / Math.max(v, 8)) * F.thr : A.Tmax * F.thr * Math.pow(rho / 1.225, .7);
+    const acc = [0, 1, 2].map(i => (lh[i] * Lm - vh[i] * Dm + fw[i] * T) / A.m - (i === 2 ? g : 0));
+    const auth = Math.max(.12, Math.min(1.25, q / (.5 * 1.225 * A.vr * A.vr)));
+    if (F.ground) { // rolling on the runway / ground: steer with roll keys or rudder, rotate at Vr
+      const sp = Math.hypot(V[0], V[1]), fr = (.025 + F.brake * .45) * g; let along = (T - Dm) / A.m - fr * Math.sign(sp || 1); let ns = Math.max(0, sp + along * dt);
+      F.hdg = (F.hdg + (rin + yin) * 22 * Math.min(1, sp / 6) * dt + 360) % 360; const hh = F.hdg * Math.PI / 180; F.vel = [Math.sin(hh) * ns, Math.cos(hh) * ns, 0];
+      F.pitch = Math.max(0, Math.min(14, F.pitch + (-pin) * A.pitch * .6 * auth * dt - (ns < A.vr * .9 ? 8 * dt : 0))); F.roll *= .9;
+      if (Lm > A.m * g * 1.02 && ns > A.vr * .9) { F.ground = false; F.vel[2] = 1; F.msg = 'Airborne'; F.msgT = now; }
+      F.alt = (M3.queryTerrainElevation([F.lng, F.lat]) ?? F.alt) + A.gear; }
+    else { F.vel = V.map((x, i) => x + acc[i] * dt);
+      F.pitch = Math.max(-80, Math.min(80, F.pitch + (-pin) * A.pitch * auth * dt - F.stall * 18 * dt)); F.roll = F.roll + rin * A.roll * auth * dt; if (!rin) F.roll *= (1 - .25 * dt); if (F.roll > 180) F.roll -= 360; if (F.roll < -180) F.roll += 360;
+      const vhd = (Math.atan2(F.vel[0], F.vel[1]) * 180 / Math.PI + 360) % 360; let dh = ((vhd - F.hdg + 540) % 360) - 180; F.hdg = (F.hdg + dh * Math.min(1, 2.2 * dt) * Math.min(1, v / A.vr) + yin * A.yaw * dt + 360) % 360; }
+    const mx = 111320 * Math.cos(F.lat * Math.PI / 180); F.lng += F.vel[0] * dt / mx; F.lat += F.vel[1] * dt / 111320; if (!F.ground) F.alt += F.vel[2] * dt; F.vs = F.vel[2];
+    F.lng = Math.max(M3B[0][0], Math.min(M3B[1][0], F.lng)); F.lat = Math.max(M3B[0][1], Math.min(M3B[1][1], F.lat));
+    // touching the ground: land or crash
+    if (!F.ground) { const ge = M3.queryTerrainElevation([F.lng, F.lat]) ?? 0; if (F.alt <= ge + A.gear) { const [wx, wy] = proj(F.lng, F.lat); ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); const land = ctx.isPointInPath(P2.country, wx, wy) || ge > 2; ctx.restore();
+      const ok = land && !F.gearUp && F.vs > -A.vsi && Math.abs(F.roll) < 12 && F.pitch > -5 && F.pitch < 20 && Math.hypot(F.vel[0], F.vel[1]) < A.vmax * .6;
+      if (ok) { F.ground = true; F.alt = ge + A.gear; F.vel[2] = 0; F.roll = 0; F.msg = `Landed · ${Math.round(-F.vs * 196.85)} ft/min · ${-F.vs < 1 ? 'butter!' : -F.vs < 2 ? 'smooth' : 'firm'}`; F.msgT = now; sndHit(.4); }
+      else { F.crashed = now; F.msg = !land ? 'Ditched in the sea · R to restart' : F.gearUp ? 'Belly landing: gear was up · R to restart' : 'Crashed · R to restart'; F.msgT = now; F.alt = ge + 1; sndHit(1); } } } }
+  if (F.crashed) { const k = (now - F.crashed) / 1000; M3.getSource('m3boom').setData(FC(k < 6 ? [0, 1, 2, 3, 4].map(i => PTF(...proj(F.lng + Math.sin(i * 2.1) * .00015 * k, F.lat + Math.cos(i * 1.7) * .00012 * k), { r: 20 + i * 14 + k * 30, c: i < 2 ? '#ffb347' : '#3a3530', a: Math.max(0, (i < 2 ? .9 - k * .3 : .6 - k * .08)) })) : [])); }
+  F.v = Math.hypot(...(F.vel || [0, 0, 0]));
+  // the plane model (chase view) and the camera
+  const ge2 = M3.queryTerrainElevation([F.lng, F.lat]) ?? 0, mid = st.ui.plane || 'cessna';
+  const cam = M3.getFreeCameraOptions(); let rollCss = 0;
+  if (F.view === 'pilot') { cam.position = mapboxgl.MercatorCoordinate.fromLngLat([F.lng, F.lat], F.alt + A.gear * .8); cam.setPitchBearing(Math.max(0, Math.min(85, 90 + F.pitch)), F.hdg); rollCss = F.roll; }
+  else { let dh = ((F.hdg - F.camH + 540) % 360) - 180; F.camH = (F.camH + dh * Math.min(1, 3 * dtAll) + 360) % 360; const d = A.chase * (1 + Math.min(1.5, F.v / 300)) * CHK(), hb = F.camH * Math.PI / 180, up = d * .32, mx = 111320 * Math.cos(F.lat * Math.PI / 180);
+    let cl = F.lng - d * Math.sin(hb) / mx, ca = F.lat - d * Math.cos(hb) / 111320, cz = Math.max(F.alt + up, (M3.queryTerrainElevation([cl, ca]) ?? 0) + 6); cam.position = mapboxgl.MercatorCoordinate.fromLngLat([cl, ca], cz);
+    cam.setPitchBearing(Math.max(0, Math.min(85, 90 - Math.atan2(cz - (F.alt - d * .22), d) * 180 / Math.PI)), F.camH); }
+  M3.setFreeCameraOptions(cam); for (const id of ['m3', 'm3sky']) { const el = $(id); el.style.transform = rollCss ? `rotate(${-rollCss}deg) scale(1.45)` : ''; }
+  flyHud(now); engSnd(); fxKick(); requestAnimationFrame(flyStep); }
+function flyStop(silent) { if (!FL) return; FL = null; for (const k in KEY) KEY[k] = 0; for (const id of ['m3', 'm3sky']) $(id).style.transform = ''; $('fhud').classList.remove('on'); document.body.classList.remove('flying'); flyDeclutter(0);
+  M3.getSource('m3plane').setData(FC([])); M3.getSource('m3boom').setData(FC([])); for (const h of ['dragPan', 'touchZoomRotate', 'keyboard', 'doubleClickZoom', 'touchPitch']) M3[h].enable(); engSnd(); if (!silent) M3.easeTo({ pitch: Math.min(M3.getPitch(), 70), padding: m3Pad(), duration: 600 }); }
+// ---- glass instruments ----
+function flyHudInit() { const h = $('fhud'); h.innerHTML = `<canvas id="fg" aria-label="Flight instruments"></canvas><div class="fmsg" id="fmsg"></div><div class="fbtns"><button id="fview">View</button><button id="fflap">Flaps</button><button id="fgear">Gear</button><button id="fbrk">Brake</button><button id="fsnd">${st.ui.snd ? '🔊' : '🔇'}</button><button id="frs">Restart</button><button id="fexit">Exit</button></div>
+  <div class="fstick" id="fstick"><i></i></div><input class="fthr" id="fthr" type="range" min="0" max="100" value="${Math.round((FL.thr || 0) * 100)}" aria-label="Throttle">`;
+  $('fview').onclick = () => FL.view = FL.view === 'chase' ? 'pilot' : 'chase'; $('fflap').onclick = () => FL.flaps = (FL.flaps + 1) % 3; $('fgear').onclick = () => FL.gearUp = !FL.gearUp; $('frs').onclick = flyRespawn; $('fexit').onclick = () => flyStop();
+  $('fbrk').onpointerdown = () => KEY.KeyB = 1; $('fbrk').onpointerup = $('fbrk').onpointerleave = () => KEY.KeyB = 0; $('fsnd').onclick = e => { st.ui.snd = st.ui.snd ? 0 : 1; save(); e.target.textContent = st.ui.snd ? '🔊' : '🔇'; engSnd(); sndAmb(); };
+  $('fthr').oninput = e => { FL.tthr = e.target.value / 100; }; $('fthr').onchange = () => { FL.tthr = null; };
+  const sk = $('fstick'), dot = sk.querySelector('i'); let id = null; const mv = e => { const r = sk.getBoundingClientRect(), x = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / (r.width / 2))), y = Math.max(-1, Math.min(1, (e.clientY - r.top - r.height / 2) / (r.height / 2))); FL.touch = { x, y: -y }; dot.style.transform = `translate(${x * 28}px,${y * 28}px)`; };
+  sk.onpointerdown = e => { id = e.pointerId; sk.setPointerCapture(id); mv(e); }; sk.onpointermove = e => { if (e.pointerId === id) mv(e); }; sk.onpointerup = sk.onpointercancel = () => { id = null; FL.touch = null; dot.style.transform = ''; }; }
+function flyHud(now) { const F = FL, A = F.A, c = $('fg'); if (!c) return; const dpr = Math.min(2, devicePixelRatio || 1), Wc = c.clientWidth, Hc = c.clientHeight; if (c.width !== Math.round(Wc * dpr)) { c.width = Math.round(Wc * dpr); c.height = Math.round(Hc * dpr); }
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, Wc, Hc); const n = 6, R = Math.min(Hc / 2 - 6, (Wc / n) / 2 - 6), sp = Wc / n;
+  const dial = (i, draw, lab) => { const x = sp * i + sp / 2, y = Hc / 2; g.save(); g.translate(x, y);
+    const bz = g.createLinearGradient(0, -R, 0, R); bz.addColorStop(0, 'rgba(255,255,255,.55)'); bz.addColorStop(.5, 'rgba(255,255,255,.08)'); bz.addColorStop(1, 'rgba(255,255,255,.3)'); g.fillStyle = 'rgba(12,14,20,.55)'; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill(); g.lineWidth = 2; g.strokeStyle = bz; g.stroke();
+    draw(g, R); const gl = g.createLinearGradient(0, -R, 0, 0); gl.addColorStop(0, 'rgba(255,255,255,.22)'); gl.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gl; g.beginPath(); g.ellipse(0, -R * .45, R * .78, R * .42, 0, 0, 7); g.fill();
+    g.fillStyle = 'rgba(235,235,245,.7)'; g.font = `600 ${Math.max(8, R * .18)}px -apple-system,Inter,sans-serif`; g.textAlign = 'center'; g.fillText(lab, 0, R * .78); g.restore(); };
+  const ticks = (g, R, n2, f) => { for (let i = 0; i <= n2; i++) { const a = f(i); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = i % 2 ? 1 : 1.6; g.beginPath(); g.moveTo(Math.cos(a) * R * .82, Math.sin(a) * R * .82); g.lineTo(Math.cos(a) * R * (i % 2 ? .74 : .68), Math.sin(a) * R * (i % 2 ? .74 : .68)); g.stroke(); } };
+  const needle = (g, R, a, col = '#fff', L = .7) => { g.strokeStyle = col; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * R * L, Math.sin(a) * R * L); g.stroke(); g.fillStyle = '#ddd'; g.beginPath(); g.arc(0, 0, 3, 0, 7); g.fill(); };
+  const big = (g, R, t, y = -R * .12) => { g.fillStyle = '#fff'; g.font = `700 ${Math.max(10, R * .3)}px -apple-system,Inter,sans-serif`; g.textAlign = 'center'; g.fillText(t, 0, y + R * .5); };
+  const kt = F.v * 1.944, vmx = A.vmax * 1.944;
+  dial(0, (g, R) => { const a0 = Math.PI * .75, span = Math.PI * 1.5, A2 = v => a0 + span * Math.min(1, v / vmx); g.lineWidth = 4; [[0, A.vr * .8 * 1.944, '#ffffff55'], [A.vr * .8 * 1.944, A.vmax * .7 * 1.944, '#30d158'], [A.vmax * .7 * 1.944, vmx * .9, '#ffd60a'], [vmx * .9, vmx, '#ff453a']].forEach(([a, b, c]) => { g.strokeStyle = c; g.beginPath(); g.arc(0, 0, R * .86, A2(a), A2(b)); g.stroke(); });
+    ticks(g, R, 10, i => a0 + span * i / 10); needle(g, R, A2(kt)); big(g, R, Math.round(kt), R * .1); }, 'KNOTS');
+  dial(1, (g, R) => { g.save(); g.beginPath(); g.arc(0, 0, R * .9, 0, 7); g.clip(); g.rotate(-F.roll * Math.PI / 180); const py = F.pitch * R / 40; g.fillStyle = '#3a7bd5'; g.fillRect(-R * 2, -R * 3 + py, R * 4, R * 3); g.fillStyle = '#8a5a2b'; g.fillRect(-R * 2, py, R * 4, R * 3);
+    g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-R, py); g.lineTo(R, py); g.stroke(); for (const p of [-20, -10, 10, 20]) { g.beginPath(); g.moveTo(-R * .2, py - p * R / 40); g.lineTo(R * .2, py - p * R / 40); g.stroke(); } g.restore();
+    g.strokeStyle = '#ffd60a'; g.lineWidth = 3; g.beginPath(); g.moveTo(-R * .5, 0); g.lineTo(-R * .15, 0); g.lineTo(0, R * .1); g.lineTo(R * .15, 0); g.lineTo(R * .5, 0); g.stroke(); }, 'ATTITUDE');
+  const ft = F.alt * 3.281; dial(2, (g, R) => { ticks(g, R, 10, i => -Math.PI / 2 + i * Math.PI / 5); needle(g, R, -Math.PI / 2 + (ft % 1000) / 1000 * Math.PI * 2, '#fff', .75); needle(g, R, -Math.PI / 2 + (ft % 10000) / 10000 * Math.PI * 2, '#ffd60a', .45); big(g, R, Math.round(ft).toLocaleString(), R * .1); }, 'ALT FT');
+  dial(3, (g, R) => { const fpm = F.vs * 196.85, a = Math.PI + Math.max(-1, Math.min(1, fpm / 2000)) * Math.PI * .85; ticks(g, R, 8, i => Math.PI - Math.PI * .85 + i * Math.PI * .85 / 4); needle(g, R, a, Math.abs(fpm) > 1500 ? '#ff9f0a' : '#fff'); big(g, R, (fpm > 0 ? '+' : '') + Math.round(fpm / 10) * 10, R * .1); }, 'FT/MIN');
+  dial(4, (g, R) => { g.save(); g.rotate(-F.hdg * Math.PI / 180); for (let d = 0; d < 360; d += 30) { const a = d * Math.PI / 180 - Math.PI / 2; g.fillStyle = d % 90 ? 'rgba(255,255,255,.75)' : '#fff'; g.font = `700 ${Math.max(8, R * .2)}px -apple-system,Inter,sans-serif`; g.textAlign = 'center'; g.save(); g.translate(Math.cos(a) * R * .66, Math.sin(a) * R * .66); g.rotate(d * Math.PI / 180); g.fillText(['N', '3', '6', 'E', '12', '15', 'S', '21', '24', 'W', '30', '33'][d / 30], 0, 4); g.restore(); } g.restore();
+    g.fillStyle = '#ffd60a'; g.beginPath(); g.moveTo(0, -R * .4); g.lineTo(-R * .12, R * .1); g.lineTo(R * .12, R * .1); g.fill(); }, 'HDG ' + Math.round(F.hdg) + '°');
+  const rp = A.rpm, rv = rp[0] + (rp[1] - rp[0]) * F.thr * (A.eng === 'prop' ? Math.min(1, .7 + F.v / A.vmax * .4) : 1); F.rpm = rv;
+  dial(5, (g, R) => { const a0 = Math.PI * .75, span = Math.PI * 1.5; ticks(g, R, 10, i => a0 + span * i / 10); g.lineWidth = 4; g.strokeStyle = '#30d158'; g.beginPath(); g.arc(0, 0, R * .86, a0 + span * .55, a0 + span * .9); g.stroke(); g.strokeStyle = '#ff453a'; g.beginPath(); g.arc(0, 0, R * .86, a0 + span * .93, a0 + span); g.stroke();
+    needle(g, R, a0 + span * (rv - rp[0] * .0) / rp[1] * .98); big(g, R, A.eng === 'prop' ? Math.round(rv / 10) * 10 : Math.round(rv) + '%', R * .1); }, A.eng === 'prop' ? 'RPM' : 'N1 %');
+  const agl = F.alt - (M3.queryTerrainElevation([F.lng, F.lat]) ?? 0); const m = $('fmsg'), warn = F.crashed ? F.msg : F.stall ? 'STALL — lower the nose' : !F.ground && agl < 150 && F.gearUp ? 'TOO LOW — GEAR' : !F.ground && agl < 300 && F.vs < -A.vsi * 2 ? 'SINK RATE — PULL UP' : now - F.msgT < 4000 ? F.msg : '';
+  m.textContent = warn || `${A.n} · throttle ${Math.round(F.thr * 100)}% · flaps ${['up', '10°', '30°'][F.flaps]} · gear ${F.gearUp ? 'up' : 'down'}${F.brake ? ' · brakes' : ''} · ${Math.round(agl * 3.281).toLocaleString()} ft above ground`; m.classList.toggle('warn', !!(F.crashed || F.stall || /TOO|SINK/.test(warn))); if (F.stall) stallHorn(); }
+// ---- engine + wind sound (synthesized) ----
+let ENG = null, STH = 0;
+function engSnd() { const on = sndOn() && FL && !FL.crashed; if (!on) { if (ENG) { const E = ENG; ENG = null; E.g.gain.setTargetAtTime(0, AC.currentTime, .2); setTimeout(() => { try { E.o.stop(); E.o2.stop(); E.n.stop(); E.w.stop(); } catch (e) { } }, 800); } return; }
+  const a = ac(), A = FL.A; if (!ENG || ENG.type !== A.eng) { if (ENG) { try { ENG.o.stop(); ENG.o2.stop(); ENG.n.stop(); ENG.w.stop(); } catch (e) { } }
+    const g2 = a.createGain(); g2.gain.value = 0; g2.connect(SG); const o = a.createOscillator(), o2 = a.createOscillator(), lp = a.createBiquadFilter(), og = a.createGain(), n = a.createBufferSource(), nf = a.createBiquadFilter(), ng = a.createGain(), w = a.createBufferSource(), wf = a.createBiquadFilter(), wg = a.createGain();
+    o.type = A.eng === 'prop' ? 'sawtooth' : 'sine'; o2.type = A.eng === 'prop' ? 'square' : 'sine'; lp.type = 'lowpass'; lp.frequency.value = A.eng === 'prop' ? 900 : 7000; o.connect(lp); o2.connect(lp); lp.connect(og); og.connect(g2); og.gain.value = A.eng === 'prop' ? .22 : .035;
+    n.buffer = noiseBuf(); n.loop = true; nf.type = A.eng === 'prop' ? 'lowpass' : 'bandpass'; nf.frequency.value = A.eng === 'prop' ? 300 : 1800; nf.Q.value = .6; n.connect(nf); nf.connect(ng); ng.connect(g2); ng.gain.value = A.eng === 'prop' ? .3 : .45;
+    w.buffer = noiseBuf(); w.loop = true; wf.type = 'highpass'; wf.frequency.value = 700; w.connect(wf); wf.connect(wg); wg.connect(g2); wg.gain.value = 0; o.start(); o2.start(); n.start(); w.start(); g2.gain.setTargetAtTime(.8, a.currentTime, .3);
+    ENG = { type: A.eng, g: g2, o, o2, lp, og, n, nf, ng, w, wg }; }
+  const F = FL, t = a.currentTime, r = F.rpm || 0;
+  if (A.eng === 'prop') { const f = r / 60 * 2; ENG.o.frequency.setTargetAtTime(f, t, .08); ENG.o2.frequency.setTargetAtTime(f * .5, t, .08); ENG.lp.frequency.setTargetAtTime(400 + r * .35, t, .1); ENG.ng.gain.setTargetAtTime(.12 + F.thr * .35, t, .1); }
+  else { ENG.o.frequency.setTargetAtTime(2200 + r * 55, t, .2); ENG.o2.frequency.setTargetAtTime(900 + r * 20, t, .2); ENG.nf.frequency.setTargetAtTime(600 + r * 22, t, .2); ENG.ng.gain.setTargetAtTime(.1 + F.thr * (A.eng === 'jet' ? .75 : .5), t, .15); }
+  ENG.wg.gain.setTargetAtTime(Math.min(.5, Math.pow(F.v / Math.max(60, A.vmax), 2) * .6), t, .2); }
+function stallHorn() { if (!sndOn() || !AC || performance.now() - STH < 450) return; STH = performance.now(); const a = AC, o = a.createOscillator(), g2 = a.createGain(); o.type = 'square'; o.frequency.value = 620; g2.gain.value = .05; o.connect(g2); g2.connect(SG); o.start(); o.stop(a.currentTime + .3); }
+function sndHit(k) { if (!sndOn() || !AC) return; const a = AC, s = a.createBufferSource(); s.buffer = noiseBuf(); const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = k > .5 ? 500 : 2500; const g2 = a.createGain(), t = a.currentTime; g2.gain.setValueAtTime(k, t); g2.gain.exponentialRampToValueAtTime(.001, t + (k > .5 ? 2.5 : .35)); s.connect(f); f.connect(g2); g2.connect(SG); s.start(); s.stop(t + 3); }
+
+window.APP = { flyMenu: () => flyMenu(), flyStart: c => flyStart(c), get FL() { return FL; }, trainsNow: () => trainsNow(), WILD, set3D: v => set3D(v), get M3() { return M3; }, get M3ON() { return M3ON; }, get P2() { return P2; }, get ECON() { return ECON; }, fitReg: r => { const pts = D.cities.filter(c => inReg(c, r)).map(c => [c.x, c.y]); if (pts.length) fitPts(pts); }, _view: () => ({ ...view, under: unproj((1000 - view.x) / view.k, (300 - view.y) / view.k), W, H }), get MB() { return MB; }, get mbState() { return { mbReady, mbFail }; }, gsrc, VERSION, get D() { return D; }, get TR() { return TR; }, get PT() { return PT; }, get st() { return st; }, get GAL() { return GAL; }, get PH() { return PH; }, set PH(v) { }, get page() { return page; }, C, CATS, OSMK, TIERS, LCN, SVG, PAGEN, esc, clean, norm, fmt, money, cadRange, gm, gpin, gdir, gsearch, wiki, yt, bookingURL, unproj, proj, hav, sun, climAt, elevAt, overlays, req, fit, fitPts, flyTo, home, openSel, goTo, showPage, setPage, acBox, searchIdx, xyOf, llOf, nameOf, fetchBin, emo, save, ui, closePanel, scoreCol, tile, applyBody, settle, presetBar, wirePreset, sheetTo, getP, setP, MOBILE };
 applyBody();
 })();

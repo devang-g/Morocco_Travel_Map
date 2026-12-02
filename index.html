@@ -19,10 +19,20 @@ body{font:14px/1.42 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Ne
 #cv{position:fixed;inset:0;width:100vw;height:100dvh;touch-action:none;cursor:grab;display:block}
 #cv.drag{cursor:grabbing}#cv.measure{cursor:crosshair}
 #mb{position:fixed;inset:0;width:100vw;height:100dvh;display:none;filter:brightness(1.12) contrast(1.04) saturate(1.08)}#mb.on{display:block}
-.fhud{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--in) + var(--ft) + 14px);z-index:20;display:none;flex-direction:column;gap:8px;padding:10px 12px;border-radius:16px;min-width:320px;max-width:calc(100vw - 20px)}
-.fhud.on{display:flex}.fstat{display:flex;flex-wrap:wrap;gap:6px 14px;font:500 12.5px -apple-system,Inter,sans-serif;color:var(--sub)}.fstat b{color:#fff;font-size:15px}
-.fpad{display:flex;gap:6px;justify-content:center}.fpad button{min-width:42px;height:38px;border:0;border-radius:10px;background:var(--glass3);color:#fff;font:600 15px -apple-system,Inter,sans-serif;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
-.fpad button:active{background:rgba(10,132,255,.7)}#fexit{padding:0 14px;background:rgba(255,69,58,.75)}body.flying .fabs,body.flying #sheet,body.flying .panel,body.flying .dock,body.flying .top,body.flying .drop{display:none!important}.fhud{bottom:calc(var(--in) + 14px)}
+.fhud{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:20;display:none;flex-direction:column;align-items:center;gap:6px;padding:12px 14px 10px;border-radius:28px;width:min(860px,calc(100vw - 16px));
+ background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.05) 40%,rgba(255,255,255,.08));-webkit-backdrop-filter:blur(26px) saturate(190%);backdrop-filter:blur(26px) saturate(190%);border:1px solid rgba(255,255,255,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -1px 0 rgba(255,255,255,.08),0 18px 50px rgba(0,0,0,.45)}
+.fhud.on{display:flex}#fg{width:100%;height:clamp(92px,13vw,132px)}.fmsg{font:600 12.5px -apple-system,Inter,sans-serif;color:var(--sub);text-align:center;min-height:16px}.fmsg.warn{color:#ff453a;font-weight:800;letter-spacing:.04em}
+.fbtns{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}.fbtns button{height:32px;padding:0 12px;border:1px solid rgba(255,255,255,.22);border-radius:16px;background:rgba(255,255,255,.12);color:#fff;font:600 12.5px -apple-system,Inter,sans-serif;cursor:pointer}
+.fbtns button:active{background:rgba(10,132,255,.6)}#fexit{background:rgba(255,69,58,.55)}
+.fstick,.fthr{display:none}@media (pointer:coarse){.fstick{display:block;position:fixed;left:18px;bottom:calc(100% + 14px);width:96px;height:96px;border-radius:50%;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);touch-action:none}
+ .fstick i{position:absolute;left:33px;top:33px;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.7)}.fthr{display:block;position:fixed;right:-30px;bottom:calc(100% + 60px);width:120px;transform:rotate(-90deg)}}
+.fmenu{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;display:none;width:min(440px,calc(100vw - 20px));max-height:86dvh;overflow:auto;padding:16px 16px 12px;border-radius:24px}.fmenu.on{display:block}
+.fmh{display:flex;justify-content:space-between;align-items:center;font:700 17px -apple-system,Inter,sans-serif;color:#fff}.fpl{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0 8px}
+.fpl button{display:flex;align-items:center;gap:8px;padding:10px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:var(--glass3);color:#fff;font:600 12.5px -apple-system,Inter,sans-serif;cursor:pointer;text-align:left}.fpl button span{font-size:20px}.fpl button[aria-pressed=true]{background:rgba(10,132,255,.55);border-color:rgba(10,132,255,.9)}
+#fap{width:100%;margin:4px 0 6px;padding:8px;border-radius:10px;background:var(--glass3);color:#fff;border:1px solid rgba(255,255,255,.15)}.fgo{justify-content:center;background:rgba(10,132,255,.7)!important;margin-top:10px}
+.m3tgs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.m3tg{padding:7px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.1);background:var(--glass3);color:var(--sub);font:500 12px -apple-system,Inter,sans-serif;cursor:pointer}.m3tg[aria-pressed=true]{color:#fff;background:rgba(10,132,255,.45);border-color:rgba(10,132,255,.8)}
+body.flying .fabs,body.flying #sheet,body.flying .panel,body.flying .dock,body.flying .top,body.flying .drop,body.flying #prog{display:none!important}
+#m3sky{position:fixed;inset:0;width:100vw;height:100dvh;pointer-events:none;display:none;z-index:1}body.m3d #m3sky{display:block}#m3,#m3sky{transform-origin:50% 50%}
 .m3lab{font:600 11px -apple-system,Inter,sans-serif;color:var(--sub2);text-transform:uppercase;letter-spacing:.04em;margin-top:6px}.m3seg{flex-wrap:wrap;gap:2px}.m3seg button{flex:1 1 22%;min-width:0;padding-left:4px;padding-right:4px;font-size:12px}.m3fly{margin:6px 0}
 #m3{position:fixed;inset:0;width:100vw;height:100dvh;display:none}body.m3d #m3{display:block}body.m3d #cv,body.m3d #mb,body.m3d #mbc{display:none!important}
 #m3 .mapboxgl-ctrl-bottom-right{right:calc(var(--rpad,0px) + 10px)}#m3 .mapboxgl-ctrl-attrib{background:rgba(0,0,0,.45)!important;color:#ddd;font-size:10px;border-radius:8px}#m3 .mapboxgl-ctrl-attrib a{color:#ddd}
@@ -284,7 +294,7 @@ details.ver ul{margin:0;padding:0 14px 12px 30px;font-size:13px;color:rgba(255,2
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head>
 <body class="lcol">
-<div id="mb" aria-hidden="true"></div><div id="mbc"></div><div id="m3"></div>
+<div id="mb" aria-hidden="true"></div><div id="mbc"></div><div id="m3"></div><canvas id="m3sky" aria-hidden="true"></canvas>
 <canvas id="cv" aria-label="Interactive map of Morocco"></canvas>
 <aside class="panel glass" id="panel" aria-label="Details"><div class="handle" id="handle"></div><div class="pbody" id="pbody"></div></aside>
 <div class="top" id="topbar">
@@ -298,7 +308,7 @@ details.ver ul{margin:0;padding:0 14px 12px 30px;font-size:13px;color:rgba(255,2
  <button class="fab glass" id="bLayers" aria-label="Layers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 12.5l9 5 9-5"/><path d="M3 16.5l9 5 9-5" opacity=".5"/></svg></button>
 </div>
 <div class="sheet glass" id="sheet"></div>
-<div class="fhud glass" id="fhud"><div class="fstat" id="fstat"></div><div class="fpad"><button data-fk="l" aria-label="Turn left">◀</button><button data-fk="u" aria-label="Climb">▲</button><button data-fk="d" aria-label="Dive">▼</button><button data-fk="r" aria-label="Turn right">▶</button><button data-fk="s" aria-label="Slower">−</button><button data-fk="f" aria-label="Faster">+</button><button id="fexit">Land</button></div></div>
+<div class="fhud" id="fhud"></div><div class="fmenu glass" id="fmenu"></div>
 <div class="mpill glass" id="mpill"></div>
 <div class="tip glass" id="tip"></div>
 <div class="prog glass" id="prog">Loading map…</div>
@@ -310,7 +320,8 @@ details.ver ul{margin:0;padding:0 14px 12px 30px;font-size:13px;color:rgba(255,2
  <button data-pg="places"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M4 12h10M4 18h7"/><path d="M18.5 10.5a2.5 2.5 0 1 0 0 .01zM18.5 13l-2.2 4M18.5 13l2.2 4"/></svg><span>Places</span></button>
  <button data-pg="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
 </nav>
-<script src="charts.js?v=1796237236"></script>
-<script src="app.js?v=1796237236"></script>
-<script src="pages.js?v=1796237236"></script>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+<script src="charts.js?v=1796242332"></script>
+<script src="app.js?v=1796242332"></script>
+<script src="pages.js?v=1796242332"></script>
 </body></html>
