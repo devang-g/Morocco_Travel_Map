@@ -4,7 +4,7 @@ window.CH = (() => {
   const T = (x, y, s, a = 'start', c = 'rgba(235,235,245,.64)', fs = 11, w = 600) => `<text x="${x}" y="${y}" fill="${c}" font-size="${fs}" font-weight="${w}" text-anchor="${a}" font-family="Inter,-apple-system,sans-serif">${esc(s)}</text>`;
   // horizontal bars: rows [{l, v, c, s}] ; v numeric ; s = value label
   function hbars(rows, { w = 340, rh = 26, max, lw = 120, unit = '' } = {}) {
-    const m = max ?? Math.max(...rows.map(r => r.v), 1), h = rows.length * rh + 4, bw = w - lw - 60;
+    const vw = Math.min(w * .42, Math.max(52, ...rows.map(r => String(r.s ?? (r.v + unit)).length * 7.2 + 6))), m = max ?? Math.max(...rows.map(r => r.v), 1), h = rows.length * rh + 4, bw = Math.max(40, w - lw - vw - 8); // value column sized to its text so nothing is cut off
     return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img">${rows.map((r, i) => {
       const y = i * rh + 4, L = Math.max(2, (r.v / m) * bw);
       return T(0, y + rh / 2 + 4, r.l, 'start', 'rgba(235,235,245,.85)', 12) + `<rect x="${lw}" y="${y + 5}" width="${bw}" height="${rh - 12}" rx="${(rh - 12) / 2}" fill="rgba(255,255,255,.07)"/><rect x="${lw}" y="${y + 5}" width="${L}" height="${rh - 12}" rx="${(rh - 12) / 2}" fill="${r.c || '#0a84ff'}"/>` + T(lw + bw + 8, y + rh / 2 + 4, r.s ?? (r.v + unit), 'start', '#fff', 12, 700);

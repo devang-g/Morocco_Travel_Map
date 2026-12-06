@@ -1,12 +1,14 @@
 // Morocco Trip Map v6: canvas map engine (+ Mapbox satellite where allowed), layers, sidebar pages, place cards. Exposes window.APP for pages.js.
 (() => {
-const VERSION = { n: 'v8', date: 'Wed 2026-12-02 15:12' };
+const VERSION = { n: 'v9', date: 'Sun 2026-12-06 17:26' };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const AR = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿ⴰ-⵿]+/g;
 const clean = s => String(s || '').replace(AR, '').replace(/\(\s*\)/g, '').replace(/\s{2,}/g, ' ').replace(/^[\s\-–/|;,·]+|[\s\-–/|;,·]+$/g, '').trim();
 const norm = s => clean(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const C = { red: '#ff453a', orange: '#ff9f0a', yellow: '#ffd60a', green: '#30d158', mint: '#63e6e2', teal: '#40c8e0', cyan: '#64d2ff', blue: '#0a84ff', indigo: '#5e5ce6', purple: '#bf5af2', pink: '#ff375f', brown: '#ac8e68', gray: '#8e8e93' };
+// public transit shares one cool-blue family (roads stay warm): high-speed brightest, trains solid blue, buses lighter, taxis palest
+const TC = { hs: '#5ac8fa', train: '#3d8bff', bus: '#86b6f6', taxi: '#c0d4f0', tram: '#6f7dff', cbus: '#a3c4ff', lab: '#bcd6ff' };
 const AREA = { 'MA-01': 15090, 'MA-02': 90127, 'MA-03': 40075, 'MA-04': 18194, 'MA-05': 28374, 'MA-06': 20166, 'MA-07': 39167, 'MA-08': 88836, 'MA-09': 53789, 'MA-10': 46108 };
 const STAYD = {};
 let D = null, LN = null, L0 = null, L1 = null, PT = null, PH = {}, GAL = {}, TR = null, TO = null, LGX = null, MASK = null, OUT = null, RL = null, CLIM = null, loadingL1 = false, loadingOut = false;
@@ -31,10 +33,10 @@ const ROADS = [ // key, label, colour, width px, minK, dash, default
   ['secondary', 'Regional road (R)', '#ffc266', 1.4, 1.6, null, 1], ['tertiary', 'Provincial road (P)', '#e9d3a6', 1.1, 4, null, 0], ['unpaved', 'Unpaved road', '#c9a27a', 1.2, 3.5, [4, 3], 0],
   ['track', 'Track / piste (4x4)', '#a98d70', 1, 6, [2, 3], 0], ['minor', 'City streets', '#77736d', .9, 13, null, 1], ['unpaved_minor', 'Unpaved streets', '#8a6a48', .9, 13, [3, 2], 0], ['walk', 'Medina lanes + paths', '#a8a49c', .8, 32, [1, 2.2], 1]];
 const OSMK = { // kind: label, colour, minK, emoji, default
-  car_rental: ['Car rental', C.blue, 10, '🚗', 1], station: ['Train station (OSM)', '#d8c8ff', 9, '🚆', 0], bus_station: ['Bus station', C.mint, 12, '🚌', 1], stay: ['Hotels, riads, hostels', C.pink, 20, '🛏️', 1],
+  car_rental: ['Car rental', C.blue, 10, '🚗', 1], station: ['Train station (OSM)', TC.train, 9, '🚆', 0], bus_station: ['Bus station', TC.bus, 12, '🚌', 1], stay: ['Hotels, riads, hostels', C.pink, 20, '🛏️', 1],
   attraction: ['Attractions + viewpoints', C.yellow, 16, '⭐', 1], fuel: ['Fuel', C.indigo, 18, '⛽', 1], food: ['Restaurants + cafés', C.orange, 40, '🍽️', 1], shop: ['Supermarkets + markets', C.cyan, 30, '🛒', 0],
   money: ['ATMs + banks', C.green, 30, '🏧', 0], hospital: ['Hospitals + clinics', C.red, 22, '🏥', 0], pharmacy: ['Pharmacies', '#32d74b', 34, '💊', 0], police: ['Police', C.blue, 26, '👮', 0],
-  park: ['Parks + gardens', '#30d158', 24, '🌳', 0], tram_stop: ['Tram stops', C.purple, 30, '🚋', 0] };
+  park: ['Parks + gardens', '#30d158', 24, '🌳', 0], tram_stop: ['Tram stops', TC.tram, 30, '🚋', 0] };
 const OSUB = { cafe: '☕', fast_food: '🥙', restaurant: '🍽️', viewpoint: '🔭', museum: '🖼️', ruins: '🏺', castle: '🏰', archaeological_site: '🏺', hotel: '🏨', hostel: '🛏️', guest_house: '🏠', camp_site: '⛺', supermarket: '🛒', marketplace: '🧺', clinic: '🩺', bank: '🏦', atm: '🏧' };
 const CATS = { heritage: ['Heritage, medinas, palaces', C.orange, '🏛️'], religious: ['Mosques + madrasas', '#a2d729', '🕌'], ruins: ['Ancient ruins', C.purple, '🏺'], nature: ['Gorges, falls, parks', C.teal, '🏞️'],
   desert: ['Dunes + desert', C.yellow, '🏜️'], view: ['Viewpoints + passes', C.cyan, '🔭'], garden: ['Gardens', C.green, '🌺'], museum: ['Museums', C.indigo, '🖼️'] };
@@ -56,7 +58,7 @@ const GEO_LABELS = [['Rif', -4.6, 35.0, 'mtn'], ['Middle Atlas', -4.9, 33.15, 'm
   ['Hamada du Draa', -6.8, 28.9, 'reg'], ['Tafilalet oasis', -4.3, 31.35, 'oasis'], ['Draa valley', -6.0, 30.5, 'oasis'], ['Haouz plain', -7.9, 31.8, 'plain'], ['Saïss plain', -5.3, 33.95, 'plain'], ['Gharb plain', -6.2, 34.55, 'plain'],
   ['Souss valley', -8.9, 30.5, 'plain'], ['High plateaus', -2.6, 33.4, 'reg'], ['Tadla plain', -6.7, 32.4, 'plain'], ['Atlantic Meseta', -7.4, 32.9, 'plain'], ['Dadès valley', -5.95, 31.35, 'oasis'], ['Ziz valley', -4.35, 32.1, 'oasis']];
 const LCN = { reg: 'Stony desert (reg / hamada)', steppe: 'Semi-arid steppe', rock: 'Rocky mountains / bare rock', scrub: 'Scrubland', grass: 'Grassland', farm: 'Farmland', forest: 'Forest', oasis: 'Oasis / orchards', wetland: 'Wetland', erg: 'Sand sea (dunes)', beach: 'Beach', urban: 'Built-up', water: 'Water' };
-const SVCL = { boraq: ['Al Boraq high-speed', C.cyan], intercity: ['Intercity trains', '#d8c8ff'], bus: ['Intercity buses', C.green], taxi: ['Shared grand-taxi routes', C.yellow], tram: ['Trams', C.purple], citybus: ['City bus lines', C.green], railbase: ['All rail track', 'rgba(229,229,234,.6)'], air: ['Airports', '#e5e5ea'] };
+const SVCL = { boraq: ['Al Boraq high-speed', TC.hs], intercity: ['Intercity trains', TC.train], bus: ['Intercity buses', TC.bus], taxi: ['Shared grand-taxi routes', TC.taxi], tram: ['Trams', TC.tram], citybus: ['City bus lines', TC.cbus], railbase: ['All rail track', 'rgba(229,229,234,.6)'], air: ['Airports', '#e5e5ea'] };
 const MOBILE = () => innerWidth <= 760;
 const st = { v: 7, type: 'sat', color: 'pop', cur: 'CAD', master: { roads: 1, svc: 1, osm: 1, cats: 1, cities: 1 }, base: { density: 0, geo: 0, elev: 0, relief: 1, georg: 1, regions: 0, rivers: 1, shields: 1, streets: 1 },
   roads: {}, svc: { boraq: 1, intercity: 1, bus: 1, taxi: 0, tram: 1, citybus: 0, railbase: 0, air: 0 }, osm: {}, cats: {}, tiers: { 1: 1, 2: 1, 3: 1, 4: 1 }, labels: 1,
@@ -76,12 +78,12 @@ const applyBody = () => { const b = document.body.classList; b.toggle('m3d', M3O
 let BB = [330, 60, 1000, 730]; // Morocco proper (map units), refined after load
 const pads = () => { if (MOBILE()) { const pn = $('panel'), b = st.ui.lcol ? 0 : pn.getBoundingClientRect().height; return { l: 0, r: 0, t: 60, b: Math.min(H * .7, b + 62) }; }
   return { l: st.ui.lcol ? 0 : $('panel').offsetWidth + 20, r: document.body.classList.contains('rpin') && !st.ui.rcol ? $('sheet').offsetWidth + 20 : 0, t: 0, b: 0 }; };
-const kMin = () => { const p = pads(); return Math.min((W - p.l - p.r - 20) / (BB[2] - BB[0]), (H - 70) / (BB[3] - BB[1])); };
+const kMin = () => { const p = pads(); return Math.min((W - p.l - p.r - 20) / (BB[2] - BB[0]), Math.max(120, H - p.t - p.b - (MOBILE() ? 30 : 70)) / (BB[3] - BB[1])); };
 const KMAX = 22000; // ~zoom 19.8: street level with Mapbox imagery
-function clampView(v, ax = W / 2, ay = H / 2, keepK) { const p = pads(), k = keepK ? v.k : Math.max(kMin(), Math.min(KMAX, v.k)), cw = (BB[2] - BB[0]) * k, ch = (BB[3] - BB[1]) * k, aw = W - p.l - p.r, ah = H;
+function clampView(v, ax = W / 2, ay = H / 2, keepK) { const p = pads(), k = keepK ? v.k : Math.max(kMin(), Math.min(KMAX, v.k)), cw = (BB[2] - BB[0]) * k, ch = (BB[3] - BB[1]) * k, aw = W - p.l - p.r, ah = Math.max(120, H - p.t - p.b);
   let x = ax - (ax - v.x) * (k / v.k), y = ay - (ay - v.y) * (k / v.k);
   if (cw <= aw) x = p.l + (aw - cw) / 2 - BB[0] * k; else x = Math.min(p.l + 40 - BB[0] * k, Math.max(W - p.r - 40 - BB[2] * k, x));
-  if (ch <= ah) y = (ah - ch) / 2 - BB[1] * k; else y = Math.min(40 - BB[1] * k, Math.max(H - 40 - BB[3] * k, y));
+  if (ch <= ah) y = p.t + (ah - ch) / 2 - BB[1] * k; else y = Math.min(p.t + 40 - BB[1] * k, Math.max(p.t + ah - 40 - BB[3] * k, y));
   return { k, x, y }; }
 // Apple-style rubber band: resistance grows with distance (UIScrollView formula), zoom anchored where you zoom so the map never slides away.
 const band = (x, d, c = .5) => (1 - 1 / (Math.abs(x) * c / d + 1)) * d * Math.sign(x);
@@ -94,13 +96,12 @@ const setRaw = (v, ax, ay) => { raw = v; anchor = ax != null ? [ax, ay] : null; 
 const settle = (delay = 140) => { clearTimeout(springT); if (M3ON) return; springT = setTimeout(() => { const t = anchor ? clampView(view, anchor[0], anchor[1]) : clampView(view); if (Math.abs(t.k - view.k) / t.k > 1e-4 || Math.abs(t.x - view.x) > .5 || Math.abs(t.y - view.y) > .5) go(t, 1, 420, anchor); raw = { ...t }; anchor = null; }, delay); };
 const resize = () => { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr | 0; cv.height = H * dpr | 0; applyBody(); if (D) { view = clampView(view); raw = { ...view }; } req(); };
 addEventListener('resize', resize);
-setInterval(() => { if (!M3ON && D && st.ui.life !== 0 && view.k >= 2.2 && !document.hidden) { wildStep(2); req(); } }, 2000);
 let anim = null;
 const go = (t, a, dur = 520, an) => { t = an ? clampView(t, an[0], an[1]) : clampView(t); if (M3ON && M3) { view = t; raw = { ...t }; m3Go(t, a); return; } if (!a) { view = t; raw = { ...t }; req(); return; } const f = { ...view }, t0 = performance.now(); anim = () => { const p = Math.min(1, (performance.now() - t0) / dur), e = 1 - Math.pow(1 - p, 4);
   // interpolate around the fixed screen point of the zoom (anchor) when there is one, otherwise the centre
   const k = Math.exp(Math.log(f.k) + (Math.log(t.k) - Math.log(f.k)) * e), cx = an ? an[0] : W / 2, cy = an ? an[1] : H / 2, fw = [(cx - f.x) / f.k, (cy - f.y) / f.k], tw = [(cx - t.x) / t.k, (cy - t.y) / t.k], w = [fw[0] + (tw[0] - fw[0]) * e, fw[1] + (tw[1] - fw[1]) * e];
   view = { k, x: cx - w[0] * k, y: cy - w[1] * k }; raw = { ...view }; if (p < 1) req(); else anim = null; }; req(); };
-const fit = (x0, y0, x1, y1, a) => { const p = pads(), w = W - p.l - p.r - 80, h = H - 160, k = Math.min(w / Math.max(x1 - x0, .01), h / Math.max(y1 - y0, .01), 400); go({ k, x: p.l + 40 + (w - k * (x1 - x0)) / 2 - k * x0, y: 70 + (h - k * (y1 - y0)) / 2 - k * y0 }, a); };
+const fit = (x0, y0, x1, y1, a) => { const p = pads(), mb = MOBILE(), w = W - p.l - p.r - 80, h = Math.max(100, H - p.t - p.b - (mb ? 40 : 160)), k = Math.min(w / Math.max(x1 - x0, .01), h / Math.max(y1 - y0, .01), 400); go({ k, x: p.l + 40 + (w - k * (x1 - x0)) / 2 - k * x0, y: p.t + (mb ? 20 : 70) + (h - k * (y1 - y0)) / 2 - k * y0 }, a); };
 const fitPts = (pts, a = 1) => { if (!pts.length) return; fit(Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1])), a); };
 const flyTo = (x, y, k) => { const p = pads(), cx = p.l + (W - p.l - p.r) / 2, cy = MOBILE() ? (H - p.b) * .45 : H / 2; k = Math.max(view.k, k); go({ k, x: cx - k * x, y: cy - k * y }, 1); };
 const zoomAnim = (f, sx, sy) => { const k = Math.max(kMin(), Math.min(view.k * f, KMAX)); go({ k, x: sx - (sx - view.x) * k / view.k, y: sy - (sy - view.y) * k / view.k }, 1, 320, [sx, sy]); };
@@ -275,11 +276,11 @@ function draw() {
   if (st.master.roads) for (let i = ROADS.length - 1; i >= 0; i--) { const [key, , c, w, mk, dash] = ROADS[i]; if (!st.roads[key] || k < mk || !meta[key]) continue; strokeClass(B, meta, key, c, w * (sat ? 1.1 : 1), dash, i < 2 && k > 6 && !sat, ra); }
   if (st.master.svc) {
     if (st.svc.railbase) { strokeClass(B, meta, 'rail', 'rgba(229,229,234,.4)', 1, null); strokeClass(B, meta, 'rail_construction', C.cyan, 1.4, [6, 5]); }
-    if (TR) { if (st.svc.taxi) for (const t of TR.taxis) geoLine(t.geo, C.yellow, 1.6, { dash: [2, 4], alpha: .85 });
-      if (st.svc.bus) for (const b of TR.buses) geoLine(b.geo, C.green, freqW(b.perDay) * .9, { alpha: .55 });
-      for (const t of TR.trains) { const hs = t.kind === 'hs'; if (hs ? !st.svc.boraq : !st.svc.intercity) continue; geoLine(t.geo, hs ? C.cyan : '#d8c8ff', hs ? 4 : freqW(t.perDay), { glow: hs, alpha: hs ? 1 : .9 }); } }
-    if (st.svc.tram && k >= 6) { if (L1) strokeClass(L1, LN.L1, 'tram', C.purple, 3, null); else loadL1(); }
-    if (st.svc.citybus && k >= 12) { if (L1) strokeClass(L1, LN.L1, 'bus', C.green, 1.3, null); else loadL1(); } }
+    if (TR) { if (st.svc.taxi) for (const t of TR.taxis) geoLine(t.geo, TC.taxi, 1.6, { dash: [2, 4], alpha: .85 });
+      if (st.svc.bus) for (const b of TR.buses) geoLine(b.geo, TC.bus, freqW(b.perDay) * .9, { alpha: .55 });
+      for (const t of TR.trains) { const hs = t.kind === 'hs'; if (hs ? !st.svc.boraq : !st.svc.intercity) continue; geoLine(t.geo, hs ? TC.hs : TC.train, hs ? 4 : freqW(t.perDay), { glow: hs, alpha: hs ? 1 : .9 }); } }
+    if (st.svc.tram && k >= 6) { if (L1) strokeClass(L1, LN.L1, 'tram', TC.tram, 3, null); else loadL1(); }
+    if (st.svc.citybus && k >= 12) { if (L1) strokeClass(L1, LN.L1, 'bus', TC.cbus, 1.3, null); else loadL1(); } }
   for (const name in overlays) for (const o of overlays[name]) geoLine(o.geo, o.c, o.w || 4, { dash: o.dash, alpha: o.alpha ?? 1, glow: o.glow });
   if (selRegion) { ctx.fillStyle = 'rgba(100,210,255,.12)'; ctx.fill(selRegion.p); ctx.strokeStyle = 'rgba(100,210,255,.9)'; ctx.lineWidth = 2.2 / k; ctx.stroke(selRegion.p); }
   if (selOutline) { ctx.beginPath(); for (const ring of selOutline.p) { ctx.moveTo(ring[0][0], ring[0][1]); for (let i = 1; i < ring.length; i++) ctx.lineTo(ring[i][0], ring[i][1]); ctx.closePath(); }
@@ -300,7 +301,7 @@ function draw() {
     badge(sx, sy, r, cfg[1], emo(q, kind), isS); const h = { x: sx, y: sy, r: r + 5, o: q, t: 'o' }; hits.push(h);
     if ((k > cfg[2] * 1.8 && q[3].n) || isS) labels.push({ x: sx, y: sy, t: q[3].n || cfg[0], pr: isS ? 0 : 8, fs: 11, col: cfg[1], dx: r + 4, hit: h }); } }
   if (st.master.svc && st.svc.air) for (const a of D.airports) { if (unproj(...a.xy)[1] < 27.6667) continue; const [sx, sy] = W2S(...a.xy); badge(sx, sy, 10, '#e5e5ea', '✈️', sel && sel.o === a); const h = { x: sx, y: sy, r: 14, o: a, t: 'a' }; hits.push(h); if (k > 1.2) labels.push({ x: sx, y: sy, t: a.code, pr: 3, fs: 11, col: '#e5e5ea', dx: 13, hit: h }); }
-  if (TR && st.master.svc && st.svc.intercity && k >= 2.2) for (const s of Object.values(TR.stations)) { const [sx, sy] = W2S(...s.xy); if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue; const big = k > 5, rr = big ? 9 : 5; ctx.beginPath(); ctx.arc(sx, sy, rr, 0, 7); ctx.fillStyle = 'rgba(10,10,14,.9)'; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = '#d8c8ff'; ctx.stroke(); if (big) { ctx.save(); ctx.translate(sx, sy); ctx.scale(.95, .95); ctx.fillStyle = '#d8c8ff'; ctx.fill(TRAINP); ctx.restore(); } const h = { x: sx, y: sy, r: rr + 6, o: s, t: 's' }; hits.push(h); if (k > 5) labels.push({ x: sx, y: sy, t: s.n, pr: 5, fs: 11, col: '#d8c8ff', dx: rr + 4, hit: h }); }
+  if (TR && st.master.svc && st.svc.intercity && k >= 2.2) for (const s of Object.values(TR.stations)) { const [sx, sy] = W2S(...s.xy); if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue; const big = k > 5, rr = big ? 9 : 5; ctx.beginPath(); ctx.arc(sx, sy, rr, 0, 7); ctx.fillStyle = 'rgba(10,10,14,.9)'; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = TC.train; ctx.stroke(); if (big) { ctx.save(); ctx.translate(sx, sy); ctx.scale(.95, .95); ctx.fillStyle = TC.lab; ctx.fill(TRAINP); ctx.restore(); } const h = { x: sx, y: sy, r: rr + 6, o: s, t: 's' }; hits.push(h); if (k > 5) labels.push({ x: sx, y: sy, t: s.n, pr: 5, fs: 11, col: TC.lab, dx: rr + 4, hit: h }); }
   if (st.master.cats) for (const p of D.pois) { if (!st.cats[p.cat]) continue; const mk = p.kind === 'museum' ? 11 : p.urban ? 4.5 : 0, isS = sel && sel.o === p; if ((k < mk && !isS) || !inV(p.x, p.y)) continue; const [sx, sy] = W2S(p.x, p.y), r = isS ? 14 : 11.5;
     badge(sx, sy, r, CATS[p.cat][1], CATS[p.cat][2], isS, p.kind === 'museum'); const h = { x: sx, y: sy, r: r + 5, o: p, t: 'p' }; hits.push(h);
     if (k > (p.urban ? 16 : 3.2) || isS) labels.push({ x: sx, y: sy, t: p.name, pr: isS ? 0 : 4, fs: 12, col: CATS[p.cat][1], dx: r + 5, hit: h }); }
@@ -311,11 +312,7 @@ function draw() {
     const h = { x: sx, y: sy, r: r + 6, o: c, t: 'c' }; hits.push(h); const lk = c.tier === 1 ? 0 : c.tier === 2 ? 1.7 : c.tier === 3 ? 5 : 6.5;
     if (k >= lk || isS) labels.push({ x: sx, y: sy, t: c.name, pr: isS ? 0 : c.capital ? .5 : c.tier, fs: [0, 15, 13, 12, 11.5][c.tier], fw: [0, 700, 600, 600, 500][c.tier], col: '#fff', dx: r + 5, hit: h }); } }
   for (const name in overlays) for (const o of overlays[name]) if (o.pts) o.pts.forEach((p, i) => { const [sx, sy] = W2S(p[0], p[1]); ctx.beginPath(); ctx.arc(sx, sy, 9, 0, 7); ctx.fillStyle = o.c; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.stroke(); ctx.fillStyle = '#000'; ctx.font = '700 10px -apple-system,Inter,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.lab ? o.lab[i] : i + 1, sx, sy + .5); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; });
-  if (st.ui.life !== 0 && D) { // moving trains (timetable) and animals (typical spots), also in the flat map
-    if (TR && st.master.svc && k >= 2.2) for (const t of trainsNow()) { const [x, y] = proj(t.p[0], t.p[1]); if (!inV(x, y)) continue; const [sx, sy] = W2S(x, y); badge(sx, sy, 9, t.hs ? C.cyan : '#d8c8ff', t.hs ? '🚄' : '🚆'); if (k > 8) labels.push({ x: sx, y: sy, t: '→ ' + t.to, pr: 6, fs: 10.5, col: '#bfefff', dx: 13 }); }
-    if (k >= 3) for (const w of WILD) { if (!w.a) WINIT(); const [x, y] = proj(w.lon, w.lat); if (!inV(x, y)) continue;
-      if (k < 90) { const [sx, sy] = W2S(x, y); badge(sx, sy, 10, w.c, w.e); if (k > 5) labels.push({ x: sx, y: sy, t: w.n, pr: 6.5, fs: 11, col: '#ffe7a8', dx: 14 }); }
-      else for (const A of w.a) { const [lx, ly] = wildLL(w, A), [ax, ay] = proj(lx, ly), [sx, sy] = W2S(ax, ay); if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue; badge(sx, sy, 8, w.c, w.e); } } }
+  if (D && k >= 3) for (const w of WILD) { const [x, y] = proj(w.lon, w.lat); if (!inV(x, y)) continue; const [sx, sy] = W2S(x, y); badge(sx, sy, 10, w.c, w.e); if (k > 5) labels.push({ x: sx, y: sy, t: w.n, pr: 6.5, fs: 11, col: '#ffe7a8', dx: 14 }); }
   labels.sort((a, b) => a.pr - b.pr); const placed = [], shSeen = {}; let shN = 0;
   for (const L of labels) { const t = clean(L.t); if (!t) continue;
     if (L.shield) { ctx.font = `700 ${L.fs}px -apple-system,Inter,sans-serif`; const w = ctx.measureText(t).width + 9, h = 15, x = L.x - w / 2, y = L.y - h / 2, bx = [x - 2, y - 2, x + w + 2, y + h + 2];
@@ -625,7 +622,7 @@ function ui() {
    <div class="seg" style="margin-top:9px"><button data-km="layers" aria-pressed="${mode === 'layers'}">Layers</button><button data-km="key" aria-pressed="${mode === 'key'}">Key</button></div></div>
    <div class="shb" id="shb">${M3ON ? m3Row() : ''}${mode === 'key' ? keyHTML() : layersHTML()}<p class="note">Dimmed with a magnifier = zoom in to see it. Striped = its group is off.</p></div>`;
   $('shb').scrollTop = sc; $('shb').addEventListener('scroll', () => $('shh').classList.toggle('scrolled', $('shb').scrollTop > 2), { passive: true });
-  $('measBtn').onclick = toggleMeasure; $('m3Btn').onclick = () => set3D(!M3ON); S.querySelectorAll('[data-tod]').forEach(b => b.onclick = () => { st.ui.tod = b.dataset.tod; save(); ui(); m3Sky(); }); S.querySelectorAll('[data-wx]').forEach(b => b.onclick = () => { st.ui.wx = b.dataset.wx; save(); ui(); m3Sky(); }); const fb = S.querySelector('[data-fly]'); if (fb) fb.onclick = flyMenu; S.querySelectorAll('[data-m3t]').forEach(b => b.onclick = () => { const k = b.dataset.m3t, cur = k === 'nightCol' || k === 'snd' ? !!st.ui[k] : st.ui[k] !== 0; st.ui[k] = cur ? 0 : 1; save(); ui(); if (k === 'snd') { if (st.ui.snd) ac(); sndAmb(); } if (k === 'bld' && M3 && M3.getLayer('m3-bld')) M3.setLayoutProperty('m3-bld', 'visibility', st.ui.bld !== 0 ? 'visible' : 'none'); if (k === 'trees' || k === 'life') { lifeScan(); fxKick(); } if (k === 'nightCol') { m3Sig = ''; m3Data(); } }); if (st.ui.wx === 'live' && M3ON) m3Sky(); const nb = S.querySelector('[data-m3n]'); if (nb) nb.onclick = m3North;
+  $('measBtn').onclick = toggleMeasure; $('m3Btn').onclick = () => set3D(!M3ON); const nb = S.querySelector('[data-m3n]'); if (nb) nb.onclick = m3North;
   $('satBtn').onclick = () => { st.type = st.type === 'sat' ? 'map' : 'sat'; save(); ui(); req(); };
   S.querySelectorAll('[data-km]').forEach(b => b.onclick = () => { st.ui.keyMode = b.dataset.km; save(); applyBody(); ui(); });
   $('rpinBtn').onclick = () => { st.ui.rpin = st.ui.rpin ? 0 : 1; st.ui.rcol = 0; save(); applyBody(); S.classList.remove('on'); $('bLayers').classList.remove('on'); ui(); settle(0); };
@@ -646,6 +643,18 @@ function measureUI() { const m = $('mpill'); if ($('measBtn')) $('measBtn').clas
   if ($('mUndo')) $('mUndo').onclick = () => { measure.pts.pop(); measureUI(); req(); }; $('mDone').onclick = () => { measure = null; measureUI(); req(); }; }
 const toggleMeasure = () => { if (M3ON) { prog('Measuring works in the flat map: switch 3D off first'); setTimeout(() => prog(), 2600); return; } measure = measure ? null : { pts: [] }; $('tip').style.display = 'none'; if (measure && !document.body.classList.contains('rpin')) { $('sheet').classList.remove('on'); $('bLayers').classList.remove('on'); } measureUI(); req(); ui(); };
 addEventListener('keydown', e => { if (e.key === 'Escape' && measure) { measure = null; measureUI(); req(); } });
+// ---- keyboard navigation: W A S D move, Q / E zoom out / in, Z / X tilt up / down (3D), 1 / 2 turn left / right (3D) ----
+const NAVK = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, KeyQ: 1, KeyE: 1, KeyZ: 1, KeyX: 1, Digit1: 1, Digit2: 1, Numpad1: 1, Numpad2: 1 }, NK = {}; let navRaf = 0, navT = 0;
+addEventListener('keydown', e => { if (FL || e.metaKey || e.ctrlKey || e.altKey || !NAVK[e.code] || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '') || document.activeElement?.isContentEditable || $('fmenu')?.classList.contains('on')) return;
+  e.preventDefault(); if (!M3ON && /KeyZ|KeyX|Digit|Numpad/.test(e.code)) { if (!e.repeat) { prog('Tilt and turn work in 3D (Layers → 3D)'); setTimeout(() => prog(), 1800); } return; }
+  NK[e.code] = 1; if (!navRaf) { navT = performance.now(); navRaf = requestAnimationFrame(navStep); } });
+addEventListener('keyup', e => { if (NAVK[e.code]) NK[e.code] = 0; }); addEventListener('blur', () => { for (const k in NK) NK[k] = 0; });
+function navStep(now) { const dt = Math.min(.1, (now - navT) / 1000); navT = now; const K = NK, mx = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0), my = (K.KeyS ? 1 : 0) - (K.KeyW ? 1 : 0), zz = (K.KeyE ? 1 : 0) - (K.KeyQ ? 1 : 0), tl = (K.KeyZ ? 1 : 0) - (K.KeyX ? 1 : 0), rt = (K.Digit2 || K.Numpad2 ? 1 : 0) - (K.Digit1 || K.Numpad1 ? 1 : 0);
+  if (!mx && !my && !zz && !tl && !rt) { navRaf = 0; if (!M3ON) settle(60); return; }
+  const sp = Math.min(W, H) * .85 * dt; // about 85% of the screen per second
+  if (M3ON && M3) { if (mx || my) M3.panBy([mx * sp, my * sp], { duration: 0 }); const c = {}; if (zz) c.zoom = Math.max(4.3, Math.min(19, M3.getZoom() + zz * 1.4 * dt)); if (tl) c.pitch = Math.max(0, Math.min(85, M3.getPitch() + tl * 45 * dt)); if (rt) c.bearing = M3.getBearing() + rt * 70 * dt; if (Object.keys(c).length) M3.jumpTo(c); }
+  else { anim = null; let k = raw.k, x = raw.x - mx * sp, y = raw.y - my * sp; if (zz) { const p = pads(), cx = p.l + (W - p.l - p.r) / 2, cy = H / 2, nk = Math.max(kMin() * .55, Math.min(KMAX, k * Math.exp(zz * 1.1 * dt))), f = nk / k; x = cx - (cx - x) * f; y = cy - (cy - y) * f; k = nk; } setRaw({ k, x, y }); }
+  navRaf = requestAnimationFrame(navStep); }
 
 // ================= pages live in the sidebar; map layers follow the page (presets) =================
 const PRESETS = {
@@ -772,7 +781,7 @@ function m3Static() {
     T({ id: 'm3-ptl-' + mk, source: 'm3pt', filter: ['all', ['==', ['get', 'mk'], mk], ['!=', ['get', 'n'], '']], minzoom: zK(mk * 1.8), layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 11, 'text-anchor': 'left', 'text-offset': [1.3, 0], 'text-optional': true, 'text-max-width': 9 } }, { 'text-color': ['get', 'col'] }); }
   L({ id: 'm3-air', type: 'symbol', source: 'm3air', layout: { 'icon-image': ['get', 'ic'], 'icon-allow-overlap': true, 'text-field': ['get', 'n'], 'text-font': FONTB, 'text-size': 11, 'text-anchor': 'left', 'text-offset': [1.3, 0], 'text-optional': true }, paint: { 'text-color': '#e5e5ea', ...HALO } });
   L({ id: 'm3-sta', type: 'symbol', source: 'm3sta', minzoom: zK(2.2), layout: { 'icon-image': ['get', 'ic'], 'icon-size': ['interpolate', ['linear'], ['zoom'], zK(2.2), .55, zK(5), .9], 'icon-allow-overlap': true } });
-  T({ id: 'm3-sta-l', source: 'm3sta', minzoom: zK(5), layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 11, 'text-anchor': 'left', 'text-offset': [1.2, 0], 'text-optional': true } }, { 'text-color': '#d8c8ff' });
+  T({ id: 'm3-sta-l', source: 'm3sta', minzoom: zK(5), layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 11, 'text-anchor': 'left', 'text-offset': [1.2, 0], 'text-optional': true } }, { 'text-color': TC.lab });
   for (const mk of [0, 4.5, 11]) L({ id: 'm3-poi-' + mk, type: 'symbol', source: 'm3pois', filter: ['==', ['get', 'mk'], mk], minzoom: mk ? zK(mk) : 0, layout: { 'icon-image': ['get', 'ic'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, .85, 10, 1.05], 'icon-allow-overlap': true, 'symbol-sort-key': ['get', 'r'] } });
   for (const lk of [3.2, 16]) T({ id: 'm3-poil-' + lk, source: 'm3pois', filter: ['==', ['get', 'lk'], lk], minzoom: zK(lk), layout: { 'text-field': ['get', 'n'], 'text-font': FONTB, 'text-size': 12, 'text-anchor': 'left', 'text-offset': [1.35, 0], 'text-optional': true, 'text-max-width': 10, 'symbol-sort-key': ['get', 'r'] } }, { 'text-color': ['get', 'col'] });
   for (const mk of uniq([2, ...Object.values(TIERK)])) L({ id: 'm3-city-' + mk, type: 'circle', source: 'm3cities', filter: ['==', ['get', 'mk'], mk], minzoom: mk ? zK(mk) : 0, paint: { 'circle-radius': ['get', 'rad'], 'circle-color': ['get', 'col'], 'circle-stroke-color': ['case', ['==', ['get', 'cap'], 1], '#fff', '#000'], 'circle-stroke-width': ['case', ['==', ['get', 'cap'], 1], 3, 1.6], 'circle-pitch-alignment': 'viewport', 'circle-pitch-scale': 'viewport' } });
@@ -802,15 +811,15 @@ function m3Data() { // rebuild what depends on toggles / selection / overlays
   if (sig === m3Sig) return; setTimeout(m3Night, 0); const roadsChanged = !m3Sig || m3L1 !== !!L1; m3Sig = sig; m3Images();
   if (roadsChanged) { m3L1 = !!L1; const f = []; for (const key of ['river', 'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unpaved', 'track', 'rail', 'rail_hs', 'rail_construction']) if (meta[key]) f.push(ML(binLines(B, meta[key]), { c: key })); s('m3roads').setData(FC(f));
     if (L1) { const cf = [], { col } = L1, colOf = i => { let cs = LN.cols[col[i]] || ''; if (!/^#?[0-9a-f]{3,6}$/i.test(cs) && !/^[a-z]+$/i.test(cs)) return null; return cs[0] === '#' || /^[a-z]+$/i.test(cs) ? cs : '#' + cs; };
-      for (const [kk, def] of [['bus', C.green], ['tram', C.purple]]) { const m = LN.L1[kk]; if (!m) continue; for (let i = m[0]; i < m[0] + m[1]; i++) { const l = binLines(L1, [i, 1]); if (l.length) cf.push(ML(l, { k: kk, col: colOf(i) || def })); } } s('m3city').setData(FC(cf)); } }
+      for (const [kk, def] of [['bus', TC.cbus], ['tram', TC.tram]]) { const m = LN.L1[kk]; if (!m) continue; for (let i = m[0]; i < m[0] + m[1]; i++) { const l = binLines(L1, [i, 1]); if (l.length) cf.push(ML(l, { k: kk, col: def })); } } s('m3city').setData(FC(cf)); } }
   const vis = (id, on) => { if (M3.getLayer(id)) M3.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };
   for (const [key] of ROADS) vis('m3-r-' + key, st.master.roads && st.roads[key]);
   vis('m3-river', st.base.rivers); vis('m3-reg', st.base.regions); vis('m3-rail', st.master.svc && st.svc.railbase); vis('m3-railc', st.master.svc && st.svc.railbase);
   vis('m3-tram', st.master.svc && st.svc.tram); vis('m3-citybus', st.master.svc && st.svc.citybus); vis('m3-geo', st.base.georg);
   const sv = [];
-  if (TR && st.master.svc) { if (st.svc.taxi) for (const t of TR.taxis) sv.push(ML([geoLL(t.geo)], { col: C.yellow, w: 1.6, a: .85, dash: 1 }));
-    if (st.svc.bus) for (const b of TR.buses) sv.push(ML([geoLL(b.geo)], { col: C.green, w: freqW(b.perDay) * .9, a: .6 }));
-    for (const t of TR.trains) { const hs = t.kind === 'hs'; if (hs ? !st.svc.boraq : !st.svc.intercity) continue; sv.push(ML([geoLL(t.geo)], { col: hs ? C.cyan : '#d8c8ff', w: hs ? 4 : freqW(t.perDay), a: hs ? 1 : .9, glow: hs ? 1 : 0 })); } }
+  if (TR && st.master.svc) { if (st.svc.taxi) for (const t of TR.taxis) sv.push(ML([geoLL(t.geo)], { col: TC.taxi, w: 1.6, a: .85, dash: 1 }));
+    if (st.svc.bus) for (const b of TR.buses) sv.push(ML([geoLL(b.geo)], { col: TC.bus, w: freqW(b.perDay) * .9, a: .6 }));
+    for (const t of TR.trains) { const hs = t.kind === 'hs'; if (hs ? !st.svc.boraq : !st.svc.intercity) continue; sv.push(ML([geoLL(t.geo)], { col: hs ? TC.hs : TC.train, w: hs ? 4 : freqW(t.perDay), a: hs ? 1 : .9, glow: hs ? 1 : 0 })); } }
   s('m3svc').setData(FC(sv));
   const ov = []; for (const n in overlays) for (const o of overlays[n]) if (o.geo && o.geo.length > 1) ov.push(ML([geoLL(o.geo)], { col: o.c, w: o.w || 4, a: o.alpha ?? 1, dash: o.dash ? 1 : 0 })); s('m3ov').setData(FC(ov));
   const op = []; for (const n in overlays) for (const o of overlays[n]) if (o.pts) o.pts.forEach((q, i) => { if (q && isFinite(q[0])) op.push(PTF(q[0], q[1], { col: o.c || '#fff', lab: o.lab ? String(o.lab[i] ?? '') : String(i + 1) })); }); s('m3ovp').setData(FC(op));
@@ -829,7 +838,7 @@ function m3Data() { // rebuild what depends on toggles / selection / overlays
     const cfg = OSMK[kind]; if (!cfg || !st.osm[kind]) return; pt.push(PTF(q[0], q[1], { t: 'o', i, n: d.n || '', mk: cfg[2], col: cfg[1], ic: icon(cfg[1], emo(q, kind)), r: d.n ? 0 : 1 })); });
   s('m3place').setData(FC(pl)); s('m3pt').setData(FC(pt));
   s('m3air').setData(FC(st.master.svc && st.svc.air ? D.airports.map((a, i) => [a, i]).filter(([a]) => unproj(...a.xy)[1] >= 27.6667).map(([a, i]) => PTF(a.xy[0], a.xy[1], { t: 'a', i, n: a.code, ic: icon('#e5e5ea', '✈️') })) : []));
-  s('m3sta').setData(FC(TR && st.master.svc && st.svc.intercity ? Object.entries(TR.stations).map(([k, v]) => PTF(v.xy[0], v.xy[1], { t: 's', k, n: v.n, ic: icon('#d8c8ff', '🚆') })) : []));
+  s('m3sta').setData(FC(TR && st.master.svc && st.svc.intercity ? Object.entries(TR.stations).map(([k, v]) => PTF(v.xy[0], v.xy[1], { t: 's', k, n: v.n, ic: icon(TC.train, '🚆') })) : []));
   s('m3pois').setData(FC(st.master.cats ? D.pois.filter(p => st.cats[p.cat]).map(p => PTF(p.x, p.y, { t: 'p', i: p.i, n: p.name, col: CATS[p.cat][1], ic: icon(CATS[p.cat][1], CATS[p.cat][2], p.kind === 'museum'), mk: p.kind === 'museum' ? 11 : p.urban ? 4.5 : 0, lk: p.urban ? 16 : 3.2, r: p.onRoute === 'Yes' ? 0 : 1 })) : []));
   const f = SCH[st.color].f;
   s('m3cities').setData(FC(st.master.cities ? D.cities.filter(c => st.tiers[c.tier]).map(c => { const t = c.tier, mk = t === 4 && c.dec ? 2 : TIERK[t];
@@ -899,12 +908,19 @@ async function set3D(on) {
     M3.on('moveend', () => { if (!M3ON) return; if (M3.getZoom() > 7.2 && !L1) loadL1(); const c = M3.getCenter(), k = kOfZ(M3.getZoom() + (M3.getPitch() > 30 ? .35 : 0)), [wx, wy] = proj(c.lng, c.lat), { cx, cy } = m3C(view); view = { k, x: cx - wx * k, y: cy - wy * k }; raw = { ...view }; m3Data(); }); });
 }
 const m3North = () => { if (M3) M3.easeTo({ bearing: 0, pitch: M3.getPitch() < 5 ? 58 : M3.getPitch(), duration: 700 }); };
-const m3Row = () => { const seg = (attr, obj, cur) => `<div class="seg m3seg" style="margin:4px 0 6px">${Object.entries(obj).map(([k, l]) => `<button data-${attr}="${k}" aria-pressed="${cur === k}">${l}</button>`).join('')}</div>`;
-  const tg = (k, l, on) => `<button class="m3tg" data-m3t="${k}" aria-pressed="${!!on}">${l}</button>`;
-  return `<div class="grp m3row"><div class="gh"><span>3D view</span></div><div class="m3lab">Time of day</div>${seg('tod', TOD, st.ui.tod || 'day')}<div class="m3lab">Weather</div>${seg('wx', WX, st.ui.wx || 'clear')}<div class="note" id="m3live" style="margin:0 0 4px">${st.ui.wx === 'live' ? 'Checking live weather…' : ''}</div>
-  <div class="m3tgs">${tg('life', '🚆 Moving trains, traffic, animals', st.ui.life !== 0)}${tg('bld', '🏘️ 3D buildings', st.ui.bld !== 0)}${tg('trees', '🌴 3D trees', st.ui.trees !== 0)}${tg('nightCol', '🎨 Map colours at night', st.ui.nightCol)}${tg('snd', '🔊 Sound', st.ui.snd)}</div>
-  <button class="lnk m3fly" data-fly><span style="font-size:18px">✈️</span><span><b>Fly over Morocco</b><small>Cessna, pusher, fighter jet or airliner · cockpit or chase view · land or crash on the real terrain</small></span></button>
-  <p class="note" style="margin:6px 0 4px"><b>Tilt + turn:</b> right-drag, or hold <b>Space</b> and drag (mouse or trackpad click); it keeps rolling after you let go. Scroll or pinch zooms. Phone: two-finger drag up/down tilts, twist turns. <button class="lnk" data-m3n>Face north</button></p></div>`; };
+const m3Row = () => `<div class="grp m3row"><div class="gh"><span>3D view</span></div><p class="note" style="margin:2px 0 4px"><b>Keys:</b> W A S D move · Q / E zoom out / in · Z / X tilt up / down · 1 / 2 turn left / right. <b>Mouse:</b> right-drag or Space + drag tilts and turns. Time of day, weather and flying are in Settings. <button class="lnk" data-m3n>Face north</button></p></div>`;
+// 3D extras live in Settings: time of day, weather, sound, night colours, flying
+const m3SetHTML = () => { const seg = (attr, obj, cur) => `<div class="seg m3seg" style="margin:4px 0 8px">${Object.entries(obj).map(([k, l]) => `<button data-${attr}="${k}" aria-pressed="${cur === k}">${l}</button>`).join('')}</div>`;
+  const tg = (k, l, on, sub) => `<div class="row" style="align-items:center"><span><b style="color:#fff;font-weight:500">${l}</b>${sub ? `<br><small>${sub}</small>` : ''}</span><button class="sw2" role="switch" aria-checked="${!!on}" data-m3t="${k}" aria-label="${l}"></button></div>`;
+  return `${m3Can() ? '' : '<p class="note" style="color:#ffd60a">3D and these extras work on the website version (github.io), not inside Claude.</p>'}<div class="m3lab">Time of day</div>${seg('tod', TOD, st.ui.tod || 'day')}<div class="m3lab">Weather</div>${seg('wx', WX, st.ui.wx || 'clear')}<div class="note" id="m3live" style="margin:0 0 6px">${st.ui.wx === 'live' ? 'Checking live weather…' : ''}</div>
+  ${tg('nightCol', 'Map colours at night', st.ui.nightCol, 'Off = only lights at night')}${tg('snd', 'Sound', st.ui.snd, 'Weather, night and engine sounds')}
+  <button class="lnk m3fly" data-fly><span style="font-size:18px">✈️</span><span><b>Fly over Morocco</b><small>Opens 3D if needed · Cessna, pusher, fighter or airliner · chase or cockpit view</small></span></button>`; };
+const m3SetWire = el => { const press = (sel, b) => { el.querySelectorAll(sel).forEach(x => x.setAttribute('aria-pressed', x === b)); };
+  el.querySelectorAll('[data-tod]').forEach(b => b.onclick = () => { st.ui.tod = b.dataset.tod; save(); press('[data-tod]', b); m3Sig = ''; m3Data(); m3Sky(); });
+  el.querySelectorAll('[data-wx]').forEach(b => b.onclick = () => { st.ui.wx = b.dataset.wx; save(); press('[data-wx]', b); const n = $('m3live'); if (n) n.textContent = st.ui.wx === 'live' ? (M3ON ? 'Checking live weather…' : 'Turn on 3D to see live weather') : ''; m3Sky(); });
+  el.querySelectorAll('[data-m3t]').forEach(b => b.onclick = () => { const k = b.dataset.m3t; st.ui[k] = st.ui[k] ? 0 : 1; save(); b.setAttribute('aria-checked', !!st.ui[k]); if (k === 'snd') { if (st.ui.snd) ac(); sndAmb(); } if (k === 'nightCol') { m3Sig = ''; m3Data(); } });
+  const fb = el.querySelector('[data-fly]'); if (fb) fb.onclick = async () => { if (!m3Can()) { prog('Flying works on the website version (github.io)'); setTimeout(() => prog(), 3000); return; } if (!M3ON) await set3D(1);
+    if (MOBILE()) setLcol(1); const t0 = performance.now(), go = () => { if (m3Ready && M3ON) flyMenu(); else if (performance.now() - t0 < 20000) setTimeout(go, 300); }; go(); }; };
 // ================= v8: sky, weather, life, buildings, trees, flight =================
 // ---- sun + moon positions (after SunCalc, V. Agafonkin, BSD) ----
 const AS = (() => { const rad = Math.PI / 180, dayMs = 864e5, J1970 = 2440588, J2000 = 2451545, e = rad * 23.4397;
@@ -1018,9 +1034,7 @@ async function m3Sky() { if (!M3 || !m3Ready) return; if ((st.ui.wx || 'clear') 
 function m3Night() { if (!M3 || !m3Ready) return; const n = isNight(), keep = !n || st.ui.nightCol, V = (id, on) => { if (M3.getLayer(id)) M3.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };
   for (const [key] of ROADS) V('m3-r-' + key, keep && st.master.roads && st.roads[key]); for (const id of ['m3-rail', 'm3-railc']) V(id, keep && st.master.svc && st.svc.railbase);
   for (const id of ['m3-svc', 'm3-svc-d', 'm3-svc-glow', 'm3-citybus', 'm3-tram']) V(id, keep);
-  const P = (id, k, v) => { if (M3.getLayer(id)) M3.setPaintProperty(id, k, v); }, hsh = ['%', ['to-number', ['coalesce', ['id'], 7]], 9];
-  P('m3-bld', 'fill-extrusion-color', n ? ['case', ['<', hsh, 3], ['match', hsh, 0, '#e3a85c', 1, '#c98d45', '#f0c27a'], '#1d1b19'] : bldPal()); P('m3-bld', 'fill-extrusion-flood-light-color', '#ffb45a'); P('m3-bld', 'fill-extrusion-flood-light-intensity', n ? .55 : 0); P('m3-bld', 'fill-extrusion-flood-light-ground-radius', n ? 6 : 0);
-  P('m3-bld', 'fill-extrusion-emissive-strength', n ? .9 : 0); P('m3-bld', 'fill-extrusion-vertical-gradient', !n); }
+ }
 let bldCity = '';
 function bldPal() { const c = M3.getCenter(), [wx, wy] = proj(c.lng, c.lat); let best = null, bd = 1e9; for (const t of D.cities) { const d = Math.hypot(t.x - wx, t.y - wy); if (d < bd) { bd = d; best = t; } }
   const nm = best && bd < 25 * D.unitsPerKm ? best.name : ''; bldCity = nm; const hsh = ['%', ['to-number', ['coalesce', ['id'], 7]], 5];
@@ -1028,29 +1042,17 @@ function bldPal() { const c = M3.getCenter(), [wx, wy] = proj(c.lng, c.lat); let
   return ['match', hsh, 0, pal[0], 1, pal[1], 2, pal[2], 3, pal[3], pal[4]]; }
 // ---- extra layers: buildings, trees, traffic, trains, animals, flowing rivers, plane ----
 const MODELS = ['cessna', 'pusher', 'fighter', 'airliner', 'car', 'train', 'palm', 'tree', 'cedar', 'camel'];
-function m3Extra() { const L = o => M3.addLayer(o), S = id => M3.addSource(id, { type: 'geojson', data: FC([]) });
-  for (const n of MODELS) try { M3.addModel(n, absURL('m/' + n + '.glb')); } catch (e) { }
+function m3Extra() { const L = o => M3.addLayer(o), S = id => M3.addSource(id, { type: 'geojson', data: FC([]) }); // lean: only effects that cost nothing while idle
   M3.addSource('m3wxt', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-21, 19], [2.5, 19], [2.5, 38], [-21, 38], [-21, 19]]] } } });
   L({ id: 'm3-wx-tint', type: 'fill', source: 'm3wxt', layout: { visibility: 'none' }, paint: { 'fill-color': '#c79a5c', 'fill-opacity': .25 } });
-  L({ id: 'm3-river-flow', type: 'line', source: 'm3roads', filter: ['==', ['get', 'c'], 'river'], minzoom: 9, layout: { 'line-cap': 'butt' }, paint: { 'line-color': 'rgba(190,225,255,.75)', 'line-width': m3W(.8), 'line-dasharray': [0, 4, 3] } });
-  L({ id: 'm3-bld', type: 'fill-extrusion', source: 'm3ms', 'source-layer': 'building', minzoom: 14, filter: ['!=', ['get', 'underground'], 'true'], paint: { 'fill-extrusion-color': bldPal(), 'fill-extrusion-opacity': .96,
-    'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 14.8, ['coalesce', ['get', 'height'], ['+', 5, ['*', 2.6, ['%', ['to-number', ['coalesce', ['id'], 3]], 4]]]]], 'fill-extrusion-base': ['coalesce', ['get', 'min_height'], 0], 'fill-extrusion-ambient-occlusion-intensity': .35, 'fill-extrusion-vertical-gradient': true } });
   M3.addSource('m3ms2', { type: 'vector', url: 'mapbox://mapbox.mapbox-streets-v8' });
   L({ id: 'm3-lamps', type: 'line', source: 'm3ms2', 'source-layer': 'road', minzoom: 13, layout: { visibility: 'none', 'line-cap': 'round' }, filter: ['match', ['get', 'class'], ['primary', 'secondary', 'tertiary', 'street', 'street_limited', 'trunk'], true, false],
     paint: { 'line-color': '#fff1c9', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1.6, 17, 5], 'line-dasharray': [0, 9], 'line-blur': .6, 'line-emissive-strength': 1 } });
-  for (const id of ['m3trees', 'm3cars', 'm3trains', 'm3animals', 'm3wild', 'm3plane', 'm3boom']) S(id);
-  const MD = (id, src, mz, extra = {}) => L({ id, type: 'model', source: src, minzoom: mz, layout: { 'model-id': ['get', 'mid'] }, paint: { 'model-rotation': ['get', 'rot'], 'model-translation': ['get', 'tr'], 'model-type': 'common-3d', 'model-cast-shadows': true, ...extra } });
-  MD('m3-trees', 'm3trees', 14.5); MD('m3-cars', 'm3cars', 15, { 'model-color': ['get', 'col'], 'model-color-mix-intensity': .85 }); MD('m3-trainsm', 'm3trains', 13.5, { 'model-color': ['get', 'col'], 'model-color-mix-intensity': .7 });
-  L({ id: 'm3-camels', type: 'model', source: 'm3animals', minzoom: 15.2, filter: ['==', ['get', 'mid'], 'camel'], layout: { 'model-id': 'camel' }, paint: { 'model-rotation': ['get', 'rot'], 'model-translation': ['get', 'tr'], 'model-type': 'common-3d', 'model-cast-shadows': true } }); MD('m3-plane', 'm3plane', 0, { 'model-emissive-strength': 0 });
-  L({ id: 'm3-cardots', type: 'circle', source: 'm3cars', minzoom: 12, maxzoom: 15.2, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 1.2, 15, 2.6], 'circle-color': ['get', 'dot'], 'circle-pitch-alignment': 'map', 'circle-emissive-strength': 1 } });
-  L({ id: 'm3-trains', type: 'symbol', source: 'm3trains', minzoom: 6.5, maxzoom: 14, layout: { 'icon-image': ['get', 'ic'], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 6.5, .7, 12, 1], 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 10.5, 'text-anchor': 'left', 'text-offset': [1.3, 0], 'text-optional': true }, paint: { 'text-color': '#bfefff', ...HALO } });
-  L({ id: 'm3-wild', type: 'symbol', source: 'm3wild', minzoom: 7.5, maxzoom: 13, layout: { 'icon-image': ['get', 'ic'], 'icon-allow-overlap': true, 'text-field': ['get', 'n'], 'text-font': FONTB, 'text-size': 11, 'text-anchor': 'left', 'text-offset': [1.35, 0], 'text-optional': true, 'text-max-width': 10 }, paint: { 'text-color': '#ffe7a8', ...HALO } });
-  L({ id: 'm3-animals', type: 'symbol', source: 'm3animals', minzoom: 12.5, filter: ['!=', ['get', 'mid'], 'camel'], layout: { 'icon-image': ['get', 'ic'], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 12.5, .6, 15, .85] } });
-  L({ id: 'm3-animals-c', type: 'symbol', source: 'm3animals', minzoom: 12.5, maxzoom: 15.2, filter: ['==', ['get', 'mid'], 'camel'], layout: { 'icon-image': ['get', 'ic'], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 12.5, .6, 15, .85] } });
+  for (const id of ['m3wild', 'm3boom']) S(id);
+  L({ id: 'm3-wild', type: 'symbol', source: 'm3wild', minzoom: 7.5, layout: { 'icon-image': ['get', 'ic'], 'icon-allow-overlap': true, 'text-field': ['get', 'n'], 'text-font': FONTB, 'text-size': 11, 'text-anchor': 'left', 'text-offset': [1.35, 0], 'text-optional': true, 'text-max-width': 10 }, paint: { 'text-color': '#ffe7a8', ...HALO } });
   L({ id: 'm3-boom', type: 'circle', source: 'm3boom', paint: { 'circle-radius': ['get', 'r'], 'circle-color': ['get', 'c'], 'circle-opacity': ['get', 'a'], 'circle-blur': .6, 'circle-pitch-alignment': 'viewport', 'circle-emissive-strength': 1 } });
-  let lsT = 0; const lsLater = () => { clearTimeout(lsT); lsT = setTimeout(lifeScan, 1200); setTimeout(() => { if (!CARS.length || !TREES.length) lifeScan(); }, 4000); };
-  M3.on('moveend', () => { if (!M3ON) return; lsLater(); const nm = bldCity; if (!isNight()) { const p = bldPal(); if (bldCity !== nm) M3.setPaintProperty('m3-bld', 'fill-extrusion-color', p); } });
-  m3Night(); lifeScan(); fxKick(); }
+  M3.getSource('m3wild').setData(FC(WILD.map(w => PTF(...proj(w.lon, w.lat), { ic: icon(w.c, w.e), n: w.n }))));
+  m3Night(); fxKick(); }
 // ---- wildlife and people-with-animals, where they are typically seen (not live tracking) ----
 const WILD = [
   { n: 'Camel caravans', e: '🐪', c: '#e3b76a', lat: 31.135, lon: -3.985, r: 2600, k: 4, g: 5, v: 1.25, cara: 1, note: 'Dromedary caravans walk guests into the Erg Chebbi dunes around sunset and back at sunrise.' },
@@ -1094,43 +1096,12 @@ function trainsNow() { if (!TRS) trainsInit(); if (!TRS) return []; const n = ne
       const tq = dir ? R.T - el : el; let j = 1; while (j < R.tm.length - 1 && R.tm[j] < tq) j++; const f = R.tm[j] > R.tm[j - 1] ? (tq - R.tm[j - 1]) / (R.tm[j] - R.tm[j - 1]) : 0, a = R.pts[j - 1], b = R.pts[j], p = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
       let hd = Math.atan2((b[0] - a[0]) * Math.cos(p[1] * Math.PI / 180), b[1] - a[1]) * 180 / Math.PI; if (dir) hd += 180; out.push({ p, hd: (hd + 360) % 360, hs: R.t.kind === 'hs', n: R.t.name, to: dir ? R.t.stops[0][0] : R.t.stops[R.t.stops.length - 1][0] }); } }
   return out; }
-// ---- traffic: cars on the real roads in view, at typical speeds; headlights at night ----
-let lifeRoads = [], CARS = [], TREES = [];
-const CLSV = { motorway: 31, trunk: 25, motorway_link: 15, trunk_link: 15, primary: 18, secondary: 15, tertiary: 12, street: 8, street_limited: 6 }, CARC = ['#f2f2f2', '#f2f2f2', '#c9ccd1', '#8b9098', '#2b2f36', '#a8202a', '#1f4e9c', '#e3d2a6', '#c9b37a'];
-function lifeScan() { if (!M3 || !m3Ready) return; const z = M3.getZoom();
-  if (z >= 12 && st.ui.life !== 0) { const fs = M3.querySourceFeatures('m3ms', { sourceLayer: 'road', filter: ['match', ['get', 'class'], Object.keys(CLSV), true, false] }), b = M3.getBounds(), roads = [];
-    for (const f of fs) { const lines = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : []; for (const l of lines) { if (l.length < 2 || !b.contains(l[0])) continue; const seg = []; let L = 0; for (let i = 1; i < l.length; i++) { const d = havLL(l[i - 1], l[i]) * 1000; seg.push(d); L += d; } if (L > 30) roads.push({ l, seg, L, v: CLSV[f.properties.class] || 10, w: L * (CLSV[f.properties.class] || 10) }); } }
-    lifeRoads = roads; const tw = roads.reduce((a, r) => a + r.w, 0), N = Math.min(260, Math.round(roads.length * 1.2));
-    const pick = () => { let x = Math.random() * tw; for (const r of roads) { x -= r.w; if (x <= 0) return r; } return roads[0]; };
-    CARS = tw ? Array.from({ length: N }, () => { const r = pick(); return { r, s: Math.random() * r.L, d: Math.random() < .5 ? 1 : -1, v: r.v * (.75 + Math.random() * .4), col: CARC[Math.floor(Math.random() * CARC.length)] }; }) : []; CARS.pick = pick; }
-  else { lifeRoads = []; CARS = []; }
-  if (z >= 14.3 && st.ui.trees !== 0) { const fs = M3.querySourceFeatures('m3ms', { sourceLayer: 'landuse', filter: ['match', ['get', 'class'], ['wood', 'scrub', 'park', 'agriculture', 'grass'], true, false] }), b = M3.getBounds(), out = [], el0 = M3.queryTerrainElevation(M3.getCenter()) || 0;
-    const den = { wood: 90, park: 260, scrub: 700, agriculture: 520, grass: 2200 };
-    for (const f of fs) { if (out.length > 2600) break; const cls = f.properties.class; if (cls === 'agriculture' && !/orchard|vineyard|plant/.test(f.properties.type || '')) continue; const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : [];
-      for (const P of polys) { const ring = P[0]; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-        const area = (x1 - x0) * 111320 * Math.cos(y0 * Math.PI / 180) * (y1 - y0) * 111320, n = Math.min(400, Math.round(area / den[cls]));
-        for (let i = 0; i < n && out.length < 2600; i++) { const p = [x0 + Math.random() * (x1 - x0), y0 + Math.random() * (y1 - y0)]; if (!b.contains(p) || !inRing(p, ring)) continue;
-          const sp = p[1] < 32.3 && Math.random() < .7 ? 'palm' : p[1] > 32.6 && el0 > 1300 ? 'cedar' : 'tree', s = .75 + Math.random() * .6; out.push({ type: 'Feature', properties: { mid: sp, rot: [0, 0, Math.random() * 360], sc: [s, s, s], tr: [0, 0, 0] }, geometry: { type: 'Point', coordinates: p } }); } } }
-    TREES = out; M3.getSource('m3trees').setData(FC(out)); } else if (TREES.length) { TREES = []; M3.getSource('m3trees').setData(FC([])); } }
-const inRing = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
-const atRoad = (r, s) => { let i = 0; while (i < r.seg.length - 1 && s > r.seg[i]) { s -= r.seg[i]; i++; } const f = Math.max(0, Math.min(1, s / r.seg[i])), a = r.l[i], b = r.l[i + 1]; return { p: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], h: (Math.atan2((b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), b[1] - a[1]) * 180 / Math.PI + 360) % 360 }; };
 // ---- the effects loop (runs only while 3D is open and something moves) ----
 let fxRaf = 0, fxLast = 0, fxData = 0, flowStep = 0, flowT = 0;
 const FLOW = [[0, 4, 3], [.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, .5], [3, 4, 0], [0, .5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, .5]];
 const fxKick = () => { if (!fxRaf && M3ON) fxRaf = requestAnimationFrame(fxLoop); };
 function fxLoop(now) { fxRaf = 0; if (!M3ON || !M3 || !m3Ready) { const c = $('m3sky'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); return; }
-  const dt = Math.min(.1, (now - (fxLast || now)) / 1000); fxLast = now; let busy = skyDraw(now); const z = M3.getZoom(), life = st.ui.life !== 0;
-  if (life) { wildStep(dt); busy = true; for (const c of CARS) { c.s += c.d * c.v * dt; if (c.s < 0 || c.s > c.r.L) { const r = CARS.pick ? CARS.pick() : c.r; c.r = r; c.s = Math.random() * r.L; } } }
-  if (z >= 9 && st.base.rivers && now - flowT > 70) { flowT = now; flowStep = (flowStep + 1) % FLOW.length; if (M3.getLayer('m3-river-flow')) M3.setPaintProperty('m3-river-flow', 'line-dasharray', FLOW[flowStep]); busy = true; }
-  if (now - fxData > 66) { fxData = now; const night = isNight();
-    if (life) { const cf = []; for (const c of CARS) { const a = atRoad(c.r, c.s), hd = c.d > 0 ? a.h : (a.h + 180) % 360, off = 1.8 / 111320, hr = hd * Math.PI / 180, p = [a.p[0] + Math.cos(hr) * off / Math.cos(a.p[1] * Math.PI / 180), a.p[1] - Math.sin(hr) * off];
-        cf.push({ type: 'Feature', properties: { mid: 'car', rot: [0, 0, hd], sc: [1, 1, 1], tr: [0, 0, 0], col: c.col, dot: night ? '#fff3c4' : c.col }, geometry: { type: 'Point', coordinates: p } }); } M3.getSource('m3cars').setData(FC(cf));
-      const tf = trainsNow().map(t => ({ type: 'Feature', properties: { mid: 'train', rot: [0, 0, t.hd], sc: [1, 1, 1], tr: [0, 0, 0], col: t.hs ? '#ffffff' : '#c9ccd1', ic: icon(t.hs ? C.cyan : '#d8c8ff', t.hs ? '🚄' : '🚆'), n: `${t.hs ? 'Al Boraq' : 'Train'} → ${t.to}` }, geometry: { type: 'Point', coordinates: t.p } }));
-      M3.getSource('m3trains').setData(FC(tf));
-      const af = [], wf = []; for (const w of WILD) { wf.push(PTF(...proj(w.lon, w.lat), { ic: icon(w.c, w.e), n: w.n })); for (const A of w.a || []) { const p = wildLL(w, A); af.push({ type: 'Feature', properties: { ic: icon(w.c, w.e), mid: w.e === '🐪' ? 'camel' : '', rot: [0, 0, A.h], sc: [1, 1, 1], tr: [0, 0, w.tree ? 2.5 : 0] }, geometry: { type: 'Point', coordinates: p } }); } }
-      M3.getSource('m3animals').setData(FC(af)); M3.getSource('m3wild').setData(FC(wf)); }
-    else for (const id of ['m3cars', 'm3trains', 'm3animals', 'm3wild']) M3.getSource(id).setData(FC([])); }
-  if (FL) busy = true; if (busy || life) fxRaf = requestAnimationFrame(fxLoop); }
+  fxLast = now; let busy = skyDraw(now); if (FL) busy = true; if (busy) fxRaf = requestAnimationFrame(fxLoop); else { const c = $('m3sky'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); } }
 // ================= flight simulator =================
 // Simplified real physics: lift and drag from speed, air density and angle of attack, thrust per engine type, gravity; stalls, landings and crashes on the real terrain.
 const PLANES = {
@@ -1283,6 +1254,6 @@ function engSnd() { const on = sndOn() && FL && !FL.crashed; if (!on) { if (ENG)
 function stallHorn() { if (!sndOn() || !AC || performance.now() - STH < 450) return; STH = performance.now(); const a = AC, o = a.createOscillator(), g2 = a.createGain(); o.type = 'square'; o.frequency.value = 620; g2.gain.value = .05; o.connect(g2); g2.connect(SG); o.start(); o.stop(a.currentTime + .3); }
 function sndHit(k) { if (!sndOn() || !AC) return; const a = AC, s = a.createBufferSource(); s.buffer = noiseBuf(); const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = k > .5 ? 500 : 2500; const g2 = a.createGain(), t = a.currentTime; g2.gain.setValueAtTime(k, t); g2.gain.exponentialRampToValueAtTime(.001, t + (k > .5 ? 2.5 : .35)); s.connect(f); f.connect(g2); g2.connect(SG); s.start(); s.stop(t + 3); }
 
-window.APP = { flyMenu: () => flyMenu(), flyStart: c => flyStart(c), get FL() { return FL; }, trainsNow: () => trainsNow(), WILD, set3D: v => set3D(v), get M3() { return M3; }, get M3ON() { return M3ON; }, get P2() { return P2; }, get ECON() { return ECON; }, fitReg: r => { const pts = D.cities.filter(c => inReg(c, r)).map(c => [c.x, c.y]); if (pts.length) fitPts(pts); }, _view: () => ({ ...view, under: unproj((1000 - view.x) / view.k, (300 - view.y) / view.k), W, H }), get MB() { return MB; }, get mbState() { return { mbReady, mbFail }; }, gsrc, VERSION, get D() { return D; }, get TR() { return TR; }, get PT() { return PT; }, get st() { return st; }, get GAL() { return GAL; }, get PH() { return PH; }, set PH(v) { }, get page() { return page; }, C, CATS, OSMK, TIERS, LCN, SVG, PAGEN, esc, clean, norm, fmt, money, cadRange, gm, gpin, gdir, gsearch, wiki, yt, bookingURL, unproj, proj, hav, sun, climAt, elevAt, overlays, req, fit, fitPts, flyTo, home, openSel, goTo, showPage, setPage, acBox, searchIdx, xyOf, llOf, nameOf, fetchBin, emo, save, ui, closePanel, scoreCol, tile, applyBody, settle, presetBar, wirePreset, sheetTo, getP, setP, MOBILE };
+window.APP = { m3SetHTML: () => m3SetHTML(), m3SetWire: el => m3SetWire(el), flyMenu: () => flyMenu(), flyStart: c => flyStart(c), get FL() { return FL; }, trainsNow: () => trainsNow(), WILD, set3D: v => set3D(v), get M3() { return M3; }, get M3ON() { return M3ON; }, get P2() { return P2; }, get ECON() { return ECON; }, fitReg: r => { const pts = D.cities.filter(c => inReg(c, r)).map(c => [c.x, c.y]); if (pts.length) fitPts(pts); }, _view: () => ({ ...view, under: unproj((1000 - view.x) / view.k, (300 - view.y) / view.k), W, H }), get MB() { return MB; }, get mbState() { return { mbReady, mbFail }; }, gsrc, VERSION, get D() { return D; }, get TR() { return TR; }, get PT() { return PT; }, get st() { return st; }, get GAL() { return GAL; }, get PH() { return PH; }, set PH(v) { }, get page() { return page; }, C, CATS, OSMK, TIERS, LCN, SVG, PAGEN, esc, clean, norm, fmt, money, cadRange, gm, gpin, gdir, gsearch, wiki, yt, bookingURL, unproj, proj, hav, sun, climAt, elevAt, overlays, req, fit, fitPts, flyTo, home, openSel, goTo, showPage, setPage, acBox, searchIdx, xyOf, llOf, nameOf, fetchBin, emo, save, ui, closePanel, scoreCol, tile, applyBody, settle, presetBar, wirePreset, sheetTo, getP, setP, MOBILE };
 applyBody();
 })();
