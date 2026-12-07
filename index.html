@@ -426,6 +426,22 @@ body.xpon .panel,body.xpon .fabs,body.xpon #topbar,body.xpon #sheet,body.xpon #t
  .xhd h1{font-size:23px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* v11: expandable activity detail */
+.iact{cursor:pointer}
+.iact.open{grid-template-columns:26px 1fr 26px;background:rgba(0,0,0,.32);box-shadow:0 0 0 1px rgba(255,255,255,.14)}
+.iact .chev{display:grid;place-items:center;width:24px;height:24px;color:var(--sub);font-size:16px}
+.iact .amore{grid-column:1/-1;cursor:default}
+.iact .aph{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:2px -2px 8px;scroll-snap-type:x mandatory}
+.iact .aph img{flex:none;width:78%;max-width:330px;height:160px;object-fit:cover;border-radius:11px;scroll-snap-align:start}
+.iact .adesc{font-size:13.5px;line-height:1.5;margin:0 0 9px;color:rgba(235,235,245,.92)}
+.iact .agrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:6px;margin-bottom:9px}
+.iact .agrid>div{background:rgba(255,255,255,.07);border-radius:10px;padding:7px 9px}
+.iact .agrid small{display:block;font-size:10.5px;color:var(--sub);text-transform:uppercase;letter-spacing:.04em}.iact .agrid b{display:block;font-size:13.5px;margin-top:1px}.iact .agrid i{display:block;font-style:normal;font-size:11px;color:var(--sub)}
+.iact .anav{display:flex;justify-content:space-between;gap:8px;margin-top:9px}
+.iact .anav button{all:unset;cursor:pointer;font-size:12px;color:var(--blue);max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* v11: tab bar sits lower (the safe-area padding used to lift the icons above the pill's bottom edge) */
+@media (max-width:760px){:root{--ft:calc(58px + var(--sb) * .35)}body.lcol .dock{height:58px;bottom:max(10px,calc(var(--sb) * .35 + 5px));padding-bottom:0}}
 </style></head>
 <body class="lcol">
 <div id="mb" aria-hidden="true"></div><div id="mbc"></div><div id="m3"></div><canvas id="m3sky" aria-hidden="true"></canvas>
@@ -456,9 +472,9 @@ body.xpon .panel,body.xpon .fabs,body.xpon #topbar,body.xpon #sheet,body.xpon #t
  <button data-pg="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
 </nav>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
-<script src="charts.js?v=1796610690"></script>
-<script src="app.js?v=1796610690"></script>
-<script src="pages.js?v=1796610690"></script>
-<script src="itin.js?v=1796610690"></script>
-<script src="explore.js?v=1796610690"></script>
+<script src="charts.js?v=1796613906"></script>
+<script src="app.js?v=1796613906"></script>
+<script src="pages.js?v=1796613906"></script>
+<script src="itin.js?v=1796613906"></script>
+<script src="explore.js?v=1796613906"></script>
 </body></html>

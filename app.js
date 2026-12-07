@@ -1,6 +1,6 @@
 // Morocco Trip Map v6: canvas map engine (+ Mapbox satellite where allowed), layers, sidebar pages, place cards. Exposes window.APP for pages.js.
 (() => {
-const VERSION = { n: 'v10', date: 'Sun 2026-12-06 21:31' };
+const VERSION = { n: 'v11', date: 'Sun 2026-12-06 22:25' };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const AR = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿ⴰ-⵿]+/g;
@@ -109,7 +109,7 @@ const home = () => go(clampView({ k: 0.001, x: 0, y: 0 }), 1, 650);
 let raf = 0; const req = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (anim) anim(); draw(); }); };
 
 // ================= interaction: wheel = zoom, drag (left or right button) = pan =================
-let ptrs = new Map(), pinch = null, moved = 0, vel = [0, 0], lastT = 0, lastTap = 0;
+let ptrs = new Map(), pinch = null, moved = 0, vel = [0, 0], lastT = 0, lastTap = 0, tapUp = { t: 0, x: 0, y: 0 }, dtz = null, dtzEnd = 0;
 cv.addEventListener('contextmenu', e => e.preventDefault());
 // Mac trackpad: two-finger scroll pans, pinch (ctrlKey) zooms. A notched mouse wheel still zooms. Gestures stay classified for 450 ms so one odd event can't flip them.
 let wheelKind = null, wheelT = 0;
@@ -128,19 +128,24 @@ cv.addEventListener('wheel', e => { e.preventDefault(); anim = null; const w = w
   if (w.pan) { setRaw({ k: raw.k, x: raw.x - w.pan[0], y: raw.y - w.pan[1] }); settle(160); return; }
   let f = Math.exp(w.z); const k = Math.max(kMin() * .55, Math.min(KMAX * 1.8, raw.k * f)); f = k / raw.k; /* cap overshoot: an unbounded target caused the zoom jump */ setRaw({ k, x: e.clientX - (e.clientX - raw.x) * f, y: e.clientY - (e.clientY - raw.y) * f }, e.clientX, e.clientY); settle(180); }, { passive: false });
 cv.addEventListener('pointerdown', e => { if (e.button === 1) return; cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button }); moved = 0; anim = null; vel = [0, 0]; lastT = performance.now(); cv.classList.add('drag'); raw = { ...view }; clearTimeout(springT);
+  /* double-tap, hold and drag = one-finger zoom (down zooms in, up zooms out) */
+  if (e.pointerType === 'touch' && ptrs.size === 1 && !measure && lastT - tapUp.t < 320 && Math.hypot(e.clientX - tapUp.x, e.clientY - tapUp.y) < 42) dtz = { x: e.clientX, y0: e.clientY, k0: raw.k, wx: (e.clientX - raw.x) / raw.k, wy: (e.clientY - raw.y) / raw.k, moved: 0 };
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: raw.k, wx: (mx - raw.x) / raw.k, wy: (my - raw.y) / raw.k }; } });
 cv.addEventListener('pointermove', e => {
   if (!ptrs.has(e.pointerId)) { if (e.pointerType === 'mouse') onHover(e.clientX, e.clientY); return; }
   const p = ptrs.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (dtz) { const dd = e.clientY - dtz.y0; dtz.moved = Math.max(dtz.moved, Math.abs(dd)); if (dtz.moved > 6) { const k = Math.max(kMin() * .55, Math.min(KMAX * 1.8, dtz.k0 * Math.exp(dd * .011))); setRaw({ k, x: dtz.x - dtz.wx * k, y: dtz.y0 - dtz.wy * k }, dtz.x, dtz.y0); moved = 99; $('tip').style.display = 'none'; } return; }
   if (ptrs.size === 1 && !pinch) { moved += Math.abs(dx) + Math.abs(dy); setRaw({ ...raw, x: raw.x + dx, y: raw.y + dy }); const t = performance.now(), dt = Math.max(1, t - lastT); vel = [dx / dt * 16, dy / dt * 16]; lastT = t; $('tip').style.display = 'none'; }
   else if (ptrs.size >= 2 && pinch) { moved = 99; const [a, b] = [...ptrs.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, d = Math.hypot(a.x - b.x, a.y - b.y), k = Math.max(kMin() * .55, Math.min(KMAX * 1.8, pinch.k * d / pinch.d)); setRaw({ k, x: mx - pinch.wx * k, y: my - pinch.wy * k }, mx, my); } });
-const up = e => { const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId); if (ptrs.size < 2 && pinch) { pinch = null; vel = [0, 0]; lastT = performance.now(); raw = { ...view }; }
+const up = e => { const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
+  if (dtz) { const z = dtz; dtz = null; dtzEnd = performance.now(); cv.classList.remove('drag'); if (z.moved <= 6 && e.type === 'pointerup') zoomAnim(2, z.x, z.y0); else settle(0); tapUp.t = 0; return; }
+  if (e.pointerType === 'touch' && e.type === 'pointerup' && moved < 6) tapUp = { t: performance.now(), x: e.clientX, y: e.clientY }; if (ptrs.size < 2 && pinch) { pinch = null; vel = [0, 0]; lastT = performance.now(); raw = { ...view }; }
   if (!ptrs.size) { cv.classList.remove('drag'); if (moved < 6 && e.type === 'pointerup' && (!p || p.b === 0)) onTap(e.clientX, e.clientY, e.pointerType);
     else if (Math.hypot(...vel) > 1.2 && performance.now() - lastT < 140) { let v = [...vel]; const step = () => { if (ptrs.size) return; setRaw({ ...raw, x: raw.x + v[0], y: raw.y + v[1] }); v = [v[0] * .91, v[1] * .91]; if (Math.hypot(...v) > .35) requestAnimationFrame(step); else settle(0); }; step(); }
     else settle(0); } };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('pointerleave', () => { $('tip').style.display = 'none'; });
-cv.addEventListener('dblclick', e => { e.preventDefault(); if (!measure) zoomAnim(2, e.clientX, e.clientY); });
+cv.addEventListener('dblclick', e => { e.preventDefault(); if (!measure && performance.now() - dtzEnd > 500) zoomAnim(2, e.clientX, e.clientY); });
 cv.addEventListener('click', e => { if (e.detail === 3 && !measure) { anim = null; home(); } }); // triple-click: whole of Morocco
 addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; const s = { '+': 1.6, '=': 1.6, '-': 1 / 1.6 }[e.key]; if (s) zoomAnim(s, W / 2, H / 2);
   const m = { ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] }[e.key]; if (m) go({ ...view, x: view.x + m[0], y: view.y + m[1] }, 1, 200); if (e.key === 'Escape') closePanel(); });
@@ -441,7 +446,7 @@ const foodFor = c => { if (!LGX) return ''; const reg = LGX.food.regions[c.regio
     const arr = Object.entries(cnt).sort((a, b) => b[1] - a[1]), cols = [C.orange, C.yellow, C.green, C.teal, C.blue, C.purple, C.pink, C.gray];
     if (arr.length) { const top = arr.slice(0, 7).map(([l, v], i) => ({ l, v, c: cols[i] })); const rest = arr.slice(7).reduce((a, x) => a + x[1], 0); if (rest) top.push({ l: 'other', v: rest, c: C.gray }); donut = `<div class="card" style="margin-top:8px">${CH.donut(top, { size: 120, label: arr.reduce((a, x) => a + x[1], 0), sub: 'places' })}<div class="src">Restaurants + cafés within 6 km by cuisine tag.</div></div>`; } }
   return `<div class="links">${reg.map(d => `<a href="${gsearch(d + ' ' + c.name)}" target="_blank" rel="noopener">${esc(d)}</a>`).join('')}</div>${donut}<p class="src">${esc(LGX.food.veg)}</p>`; };
-const climTiles = (lat, lon, el, wr) => { const cl = climAt(lat, lon, el); if (!cl) return ''; return tile('Late December', C.orange, `${Math.round(cl.hi)}° / ${Math.round(cl.lo)}°`, 'C', `high / low · average ${Math.round(cl.av)}°C · coldest night ${Math.round(cl.cold)}°`, null) +
+const climTiles = (lat, lon, el, wr) => { const cl = climAt(lat, lon, el); if (!cl || !isFinite(cl.hi) || !isFinite(cl.lo) || !isFinite(cl.av)) return ''; return tile('Late December', C.orange, `${Math.round(cl.hi)}° / ${Math.round(cl.lo)}°`, 'C', `high / low · average ${Math.round(cl.av)}°C · coldest night ${Math.round(cl.cold)}°`, null) +
   tile('Rain, Dec 15–31', C.cyan, cl.rd.toFixed(1), 'days', `${Math.round(cl.mm)} mm in those 17 days`, cl.rd / 8 * 100); };
 const layerToggle = h => { let lab, on, fn; const o = h.o;
   if (h.t === 'c') { lab = TIERS[o.tier]; on = st.tiers[o.tier] && st.master.cities; fn = () => { st.master.cities = 1; st.tiers[o.tier] = on ? 0 : 1; }; }
@@ -877,6 +882,12 @@ function m3Ctl() {
       if (performance.now() - lt < 120 && Math.hypot(vb, vp) > .02) { let t0 = performance.now(); const sp = m3Spin = () => { if (m3Spin !== sp) return; const t = performance.now(), dt = Math.min(40, t - t0); t0 = t; vb *= Math.pow(.94, dt / 16); vp *= Math.pow(.94, dt / 16);
         M3.jumpTo({ bearing: M3.getBearing() + vb * dt, pitch: Math.max(0, Math.min(85, M3.getPitch() + vp * dt)) }); if (Math.hypot(vb, vp) > .004) requestAnimationFrame(sp); else m3Spin = null; }; requestAnimationFrame(sp); } };
     addEventListener('mousemove', mv); addEventListener('mouseup', up); }, true);
+  /* one-finger zoom: double-tap, hold and drag (down = in, up = out) */
+  { let tu = { t: 0, x: 0, y: 0 }, z = null, dn = { x: 0, y: 0 };
+    el.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || FL) return; dn = { x: e.clientX, y: e.clientY }; const now = performance.now(); if (now - tu.t < 320 && Math.hypot(e.clientX - tu.x, e.clientY - tu.y) < 42) { const r = el.getBoundingClientRect(); z = { y0: e.clientY, pt: [e.clientX - r.left, e.clientY - r.top], z0: M3.getZoom(), moved: 0 }; z.ll = M3.unproject(z.pt); M3.dragPan.disable(); M3.touchZoomRotate.disable(); M3.doubleClickZoom.disable(); } }, true);
+    el.addEventListener('pointermove', e => { if (!z) return; const dd = e.clientY - z.y0; z.moved = Math.max(z.moved, Math.abs(dd)); if (z.moved > 6) M3.easeTo({ zoom: Math.max(4.3, Math.min(19, z.z0 + dd * .016)), around: z.ll, duration: 0 }); }, true);
+    const end = e => { if (e.pointerType === 'touch' && !z) { if (e.type === 'pointerup' && Math.hypot(e.clientX - dn.x, e.clientY - dn.y) < 10) tu = { t: performance.now(), x: e.clientX, y: e.clientY }; return; } if (!z) return; const was = z; z = null; tu.t = 0; M3.dragPan.enable(); M3.touchZoomRotate.enable(); setTimeout(() => M3.doubleClickZoom.enable(), 400); if (was.moved <= 6 && e.type === 'pointerup') zoomAt(1, was.pt, 220); };
+    el.addEventListener('pointerup', end, true); el.addEventListener('pointercancel', end, true); }
   M3.on('movestart', e => { if (e.originalEvent && e.originalEvent.type !== 'mousemove') m3Spin = null; });
   el.addEventListener('contextmenu', e => e.preventDefault()); el.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
   M3.on('styleimagemissing', e => { if (!e.id.startsWith('b|') || M3.hasImage(e.id)) return; const { img, pr } = m3Icon(e.id); M3.addImage(e.id, img, { pixelRatio: pr }); });
