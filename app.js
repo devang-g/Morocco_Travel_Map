@@ -1,6 +1,6 @@
 // Morocco Trip Map v6: canvas map engine (+ Mapbox satellite where allowed), layers, sidebar pages, place cards. Exposes window.APP for pages.js.
 (() => {
-const VERSION = { n: 'v9', date: 'Sun 2026-12-06 17:26' };
+const VERSION = { n: 'v10', date: 'Sun 2026-12-06 21:31' };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const AR = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿ⴰ-⵿]+/g;
@@ -174,7 +174,9 @@ const P2 = {};
     D.cities.forEach((c, i) => { c.i = i; c.t = 'c'; }); D.pois.forEach((p, i) => { p.i = i; p.t = 'p'; });
     const xs = D.cities.map(c => c.x).concat(D.pois.map(p => p.x)), ys = D.cities.map(c => c.y).concat(D.pois.map(p => p.y)); BB = [Math.min(...xs) - 30, Math.min(...ys) - 25, Math.max(...xs) + 30, Math.max(...ys) + 25];
     GEO_LABELS.forEach(g => { [g.x, g.y] = proj(g[1], g[2]); });
-    resize(); go(clampView({ k: 0.001, x: 0, y: 0 }), 0); applyBody(); ui(); req();
+    resize(); { let sv = null; try { sv = JSON.parse(localStorage.getItem('mtm:view') || 'null'); } catch (e) { } if (sv && isFinite(sv.k) && sv.k > 0 && isFinite(sv.cx)) go(clampView({ k: sv.k, x: W / 2 - sv.cx * sv.k, y: H / 2 - sv.cy * sv.k }), 0); else go(clampView({ k: 0.001, x: 0, y: 0 }), 0); }
+    setInterval(() => { if (!view || !isFinite(view.k)) return; const v = { k: +view.k.toFixed(4), cx: +((W / 2 - view.x) / view.k).toFixed(2), cy: +((H / 2 - view.y) / view.k).toFixed(2) }, j = JSON.stringify(v); if (j !== APP._lastView) { APP._lastView = j; try { localStorage.setItem('mtm:view', j); } catch (e) { } } }, 1500);
+    applyBody(); ui(); req(); setTimeout(moveInd, 50); setTimeout(moveInd, 600);
     APP.ready = true; dispatchEvent(new Event('app-ready')); renderHome(); $('b3n').onclick = m3North; if (st.ui.m3d && m3Can()) setTimeout(() => set3D(1), 300);
     fetch('pts.json').then(r => r.json()).then(p => { PT = p; PT.pts.forEach((q, i) => { q.i = i; if (q[3].n) q[3].n = clean(q[3].n); }); req(); buildSearch(); if (sel) openSel(sel); });
     fetch('gallery.json').then(r => r.ok ? r.json() : {}).then(g => { GAL = g || {}; if (m3Can()) fetch('gallery_web.json').then(r => r.ok ? r.json() : {}).then(w => { for (const k in w) { const e = GAL[k] || (GAL[k] = { ph: [] }); e.ph.push(...w[k]); } if (sel) openSel(sel, { keepBack: true }); }).catch(() => { }); if (sel) openSel(sel); renderHome(); }).catch(() => { });
@@ -311,8 +313,11 @@ function draw() {
     ctx.beginPath(); ctx.arc(sx, sy, r, 0, 7); ctx.fillStyle = f(c); ctx.fill(); ctx.lineWidth = isS ? 2.5 : 1.6; ctx.strokeStyle = isS ? '#fff' : '#000'; ctx.stroke();
     const h = { x: sx, y: sy, r: r + 6, o: c, t: 'c' }; hits.push(h); const lk = c.tier === 1 ? 0 : c.tier === 2 ? 1.7 : c.tier === 3 ? 5 : 6.5;
     if (k >= lk || isS) labels.push({ x: sx, y: sy, t: c.name, pr: isS ? 0 : c.capital ? .5 : c.tier, fs: [0, 15, 13, 12, 11.5][c.tier], fw: [0, 700, 600, 600, 500][c.tier], col: '#fff', dx: r + 5, hit: h }); } }
-  for (const name in overlays) for (const o of overlays[name]) if (o.pts) o.pts.forEach((p, i) => { const [sx, sy] = W2S(p[0], p[1]); ctx.beginPath(); ctx.arc(sx, sy, 9, 0, 7); ctx.fillStyle = o.c; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.stroke(); ctx.fillStyle = '#000'; ctx.font = '700 10px -apple-system,Inter,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.lab ? o.lab[i] : i + 1, sx, sy + .5); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; });
-  if (D && k >= 3) for (const w of WILD) { const [x, y] = proj(w.lon, w.lat); if (!inV(x, y)) continue; const [sx, sy] = W2S(x, y); badge(sx, sy, 10, w.c, w.e); if (k > 5) labels.push({ x: sx, y: sy, t: w.n, pr: 6.5, fs: 11, col: '#ffe7a8', dx: 14 }); }
+  for (const name in overlays) for (const o of overlays[name]) if (o.pts && (o.minK == null || k >= o.minK) && (o.maxK == null || k < o.maxK)) o.pts.forEach((p, i) => { if (!p || !isFinite(p[0])) return; const [sx, sy] = W2S(p[0], p[1]); if (sx < -30 || sy < -30 || sx > W + 30 || sy > H + 30) return; const r = o.r || 9, hi = o.hi === i;
+    ctx.beginPath(); ctx.arc(sx, sy, hi ? r + 3 : r, 0, 7); ctx.fillStyle = o.c; ctx.fill(); ctx.lineWidth = hi ? 3 : 2; ctx.strokeStyle = hi ? '#fff' : '#000'; ctx.stroke(); ctx.fillStyle = o.ink || '#000'; ctx.font = `700 ${Math.round(r * 1.1)}px -apple-system,Inter,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.lab ? o.lab[i] : i + 1, sx, sy + .5); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    if (o.names && o.names[i] && (o.nameK == null || k >= o.nameK)) labels.push({ x: sx, y: sy, dx: r + 4, t: o.names[i], pr: o.namePr ?? 3, fs: 12, fw: 650, col: o.nameCol || '#fff' });
+    if (o.pick) hits.push({ x: sx, y: sy, r: r + 6, o: { name: o.names ? o.names[i] : String(i + 1), pick: () => o.pick(i), kind: o.kind || 'Itinerary' }, t: 'ov' }); });
+  if (false) for (const w of WILD) { const [x, y] = proj(w.lon, w.lat); if (!inV(x, y)) continue; const [sx, sy] = W2S(x, y); badge(sx, sy, 10, w.c, w.e); if (k > 5) labels.push({ x: sx, y: sy, t: w.n, pr: 6.5, fs: 11, col: '#ffe7a8', dx: 14 }); }
   labels.sort((a, b) => a.pr - b.pr); const placed = [], shSeen = {}; let shN = 0;
   for (const L of labels) { const t = clean(L.t); if (!t) continue;
     if (L.shield) { ctx.font = `700 ${L.fs}px -apple-system,Inter,sans-serif`; const w = ctx.measureText(t).width + 9, h = 15, x = L.x - w / 2, y = L.y - h / 2, bx = [x - 2, y - 2, x + w + 2, y + h + 2];
@@ -349,6 +354,7 @@ const altOf = h => { if (h.t === 'c' && h.o.elev != null) return h.o.elev; if (h
 const ft = m => m == null ? null : Math.round(m * 3.281);
 const mkm = (p, q) => { const [a, b] = unproj(p[0], p[1]), [c, d] = unproj(q[0], q[1]); return hav(a, b, c, d); };
 const onHover = (x, y) => { if (measure) { $('tip').style.display = 'none'; return; } const h = hitAt(x, y), tip = $('tip');
+  if (h && h.t === 'ov') { tip.innerHTML = `<b>${esc(h.o.name)}</b><span>${esc(h.o.kind)}</span>`; tip.style.display = 'block'; tip.style.left = Math.min(x + 14, W - 280) + 'px'; tip.style.top = (y + 14) + 'px'; cv.style.cursor = 'pointer'; return; }
   if (h && h.t !== 'r') { const ll = llOf(h), el = altOf(h), cl = ll ? climAt(ll[0], ll[1], el) : null;
     tip.innerHTML = `<b>${esc(nameOf(h))}</b><span>${esc(kindOf(h))}</span><br><span>${el != null ? fmt(ft(Math.max(0, el))) + ' ft' : ''}${cl ? ` · Dec ${Math.round(cl.hi)}° / ${Math.round(cl.lo)}° · avg ${Math.round(cl.av)}°C` : ''}</span>`;
     tip.style.display = 'block'; tip.style.left = Math.min(x + 14, W - 280) + 'px'; tip.style.top = (y + 14) + 'px'; cv.style.cursor = 'pointer'; }
@@ -356,7 +362,7 @@ const onHover = (x, y) => { if (measure) { $('tip').style.display = 'none'; retu
 let tapN = 0;
 const onTap = (x, y, pt) => { const now = performance.now(); if (measure) { measure.pts.push([(x - view.x) / view.k, (y - view.y) / view.k]); measureUI(); req(); return; }
   if (pt !== 'mouse') { tapN = now - lastTap < 320 ? tapN + 1 : 1; lastTap = now; if (tapN === 3) { home(); tapN = 0; return; } if (tapN === 2) { zoomAnim(2, x, y); return; } }
-  const h = hitAt(x, y); if (h) { if (h.t === 'r') { const c = D.cities.find(c => h.o.name.startsWith(c.name.split(' ')[0])); if (c) { openSel({ t: 'c', o: c }); return; } } openSel(h); return; }
+  const h = hitAt(x, y); if (h && h.t === 'ov') { h.o.pick(); return; } if (h) { if (h.t === 'r') { const c = D.cities.find(c => h.o.name.startsWith(c.name.split(' ')[0])); if (c) { openSel({ t: 'c', o: c }); return; } } openSel(h); return; }
   const wx = (x - view.x) / view.k, wy = (y - view.y) / view.k;
   if (OUT && view.k > 8) { const f = outlineAt(wx, wy); if (f) { openSel({ t: 'f', o: f }); return; } } else if (view.k > 8) loadOut();
   const inMA = (() => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); const r = P2.country ? ctx.isPointInPath(P2.country, wx, wy) : true; ctx.restore(); return r; })();
@@ -462,13 +468,13 @@ async function openSel(h, opts = {}) { if (page !== 'map') { fromPage = page; se
     ${sec('stay', 'Where to stay · 2 adults, 1 room', (hot ? `<div class="card">${CH.ranges([{ l: 'Budget', a: hot.b[0], b: hot.b[1], c: C.green, s: cadRange(hot.b[0], hot.b[1]).split(' ·')[0] }, { l: 'Mid-range', a: hot.m[0], b: hot.m[1], c: C.yellow, s: cadRange(hot.m[0], hot.m[1]).split(' ·')[0] }, { l: 'Upscale', a: hot.u[0], b: hot.u[1], c: C.orange, s: cadRange(hot.u[0], hot.u[1]).split(' ·')[0] }], { lw: 80 })}${st.cur === 'BOTH' ? `<div class="src">MAD: ${fmt(hot.b[0] * TR.fx)}–${fmt(hot.b[1] * TR.fx)} · ${fmt(hot.m[0] * TR.fx)}–${fmt(hot.m[1] * TR.fx)} · ${fmt(hot.u[0] * TR.fx)}–${fmt(hot.u[1] * TR.fx)}</div>` : ''}${hot.note ? `<p class="src" style="color:#ffd60a">${esc(hot.note)}</p>` : ''}<div class="src">Researched estimate per night: ${hot.src.map(s => `<a href="${esc(s[1])}" target="_blank" rel="noopener">${esc(s[0])}</a>`).join(' · ')}</div></div>` : c.room ? `<p>Mid-range twin about <b>${money(c.room * TR.fx)}</b>/night (sheet estimate).</p>` : '') + bookLinks(c.name.replace(' village', ''), dates))}
     ${sec('trans', 'Getting here and away', transportHere(c))}${sec('food', 'Food', foodFor(c))}${sec('rev', 'Reviews and tips', reddit(c.name) + '<p class="src">Reviews open in Google, Reddit or Tripadvisor; I can\'t embed them.</p>')}
     ${sec('hist', 'History', histBlock(c.name, (() => { const r = regOfC(c); return r && ECON && ECON.regions[r.iso] ? ECON.regions[r.iso].hist : ''; })()))}${sec('econ', `Economy and society · ${c.region || 'region'}`, econRows(regOfC(c)))}
-    ${sec('car', 'Car rental nearby', '<div id="ncar"><p class="src">Loading…</p></div>')}${sec('wild', 'Animals and wildlife here', wildHTML(h))}${sec('near', 'Nearby', '<div id="nmisc"></div>')}${layerToggle(h)}</div>`; }
+    ${sec('car', 'Car rental nearby', '<div id="ncar"><p class="src">Loading…</p></div>')}${sec('near', 'Nearby', '<div id="nmisc"></div>')}${layerToggle(h)}</div>`; }
   else if (h.t === 'p') { const q = o, m = q.kind === 'museum', g = GAL['p:' + q.name], art = q.wiki ? 'https://en.wikipedia.org/wiki/' + q.wiki : (g && g.art) || (PH['p:' + q.name] && PH['p:' + q.name].article) || wiki(q.name);
     html = gallery(h) + `<div class="pin">${hdr(q.name, `${esc(CATS[q.cat][0])}${m ? ' · ' + esc(q.city) : ''}`)}${descBlock(esc(q.desc) + (q.season ? ` <b>Best time</b> ${esc(q.season)}.` : ''))}
     <div class="tiles">${tile('Entry', q.fee === 0 ? C.green : q.fee > 15 ? C.orange : C.yellow, q.fee == null ? '—' : q.fee === 0 ? 'Free' : money(q.fee * TR.fx).split(' ·')[0], '', 'approx. per adult', null)}${m ? tile('Museum score', scoreCol(q.score), q.score, '/100', 'tier ' + q.tier, q.score) : tile('Era', C.purple, esc(String(q.era).split(/[;(]/)[0].slice(0, 18)), '', esc(q.type || ''), null)}
     ${altTile}${climTiles(q.lat, q.lon, el)}${(() => { const s = sun(q.lat, q.lon); return tile('Light, Dec 21', C.yellow, s.set, '', 'sunset · sunrise ' + s.rise, null); })()}${q.listing ? tile('Listing', C.teal, esc(q.listing.split(' (')[0]), '', '', null) : ''}</div>
     ${acts(q.name + (m ? ', ' + q.city : '') + ', Morocco', act(art, SVG.ext, 'Wikipedia') + act(gsearch(q.name + ' reddit'), SVG.ext, 'Reddit'))}
-    ${sec('rev', 'Reviews and tips', reddit(q.name))}${sec('wild', 'Animals and wildlife here', wildHTML(h))}${sec('near', 'Nearby', '<div id="nmisc"></div>')}${layerToggle(h)}</div>`; }
+    ${sec('rev', 'Reviews and tips', reddit(q.name))}${sec('near', 'Nearby', '<div id="nmisc"></div>')}${layerToggle(h)}</div>`; }
   else if (h.t === 'o') { const q = o, kind = PT.kinds[q[2]], d = q[3], cfg = OSMK[kind], nm = d.n || cfg[0], city = nearestCity(q[0], q[1]);
     html = gallery(h) + `<div class="pin">${hdr(nm, `${esc(cfg[0])}${city ? ' · near ' + esc(city.name) : ''}`)}
     <div class="tiles">${kind === 'bus_station' ? tile('Intercity buses', C.green, TR.buses.filter(b => city && (norm(b.a).startsWith(norm(city.name).slice(0, 5)) || norm(b.b).startsWith(norm(city.name).slice(0, 5)))).length || '—', 'routes', city ? 'CTM / Supratours from ' + city.name : '', null, 'svc.bus') : kind === 'station' ? tile('Rail lines', C.cyan, 'Show', '', 'intercity trains on the map', null, 'svc.intercity') : ''}${altTile}${climTiles(ll[0], ll[1], el)}${d.s ? tile('Stars', C.yellow, esc(d.s), '★', '', null) : ''}${d.cu ? tile('Cuisine', C.orange, esc(d.cu.replace(/_/g, ' ').split(';')[0]), '', esc(d.cu.replace(/_/g, ' ').split(';').slice(1).join(', ')), null) : ''}</div>
@@ -561,20 +567,20 @@ function wireToggles(root) {
   root.querySelectorAll('[data-col]').forEach(b => b.onclick = () => { st.color = b.dataset.col; save(); ui(); req(); });
   root.querySelectorAll('[data-tog]').forEach(t => t.onclick = () => { const g = t.closest('.grp'), id = g.dataset.sec; st.ui.keySec[id] = st.ui.keySec[id] ? 0 : 1; g.classList.toggle('closed'); save(); }); }
 // ================= sidebar home =================
-const PAGEN = { map: 'Map', plan: 'Get around', tours: 'Tours', logistics: 'Logistics', places: 'Places', sources: 'Sources', settings: 'Settings' };
+const PAGEN = { map: 'Map', plan: 'Get around', tours: 'Tours', logistics: 'Logistics', places: 'Places', explore: 'Explore', sources: 'Sources', settings: 'Settings' };
 function renderHome() { if (!D || sel || page !== 'map') return; const rec = st.ui.recent.map(k => { const [t, ...r] = k.split(':'), n = r.join(':');
     if (t === 'c') { const o = D.cities.find(c => c.name === n); return o && { t: 'c', o }; } if (t === 'p') { const o = D.pois.find(c => c.name === n); return o && { t: 'p', o }; } if (t === 's') { const o = TR && TR.stations[n]; return o && { t: 's', o }; } if (t === 'a') { const o = D.airports.find(a => a.code === n); return o && { t: 'a', o }; } if (t === 'o' && PT) { const o = PT.pts[+n]; return o && { t: 'o', o }; } return null; }).filter(Boolean);
   const stops = Object.keys(STAYD).map(n => D.cities.find(c => c.name === n)).filter(Boolean);
-  $('pbody').innerHTML = `<div class="home">${st.ui.chips ? `<div class="chips" id="hchips" style="margin:2px -4px 4px"></div>` : ''}<p style="color:var(--sub);margin:4px 2px 0;font-size:13px">Tap anything on the map for photos, stats and links. Tap empty map for the region. Triple-click zooms out to all of Morocco.</p>
+  $('pbody').innerHTML = `<div class="home">${st.ui.chips ? `<div class="chips" id="hchips" style="margin:2px -4px 4px"></div>` : ''}<p style="color:var(--sub);margin:4px 2px 0;font-size:13px">Tap anything on the map for photos, stats and links. Tap empty map for the region. Triple-click zooms out to all of Morocco.</p><div id="nearT" class="near">${APP.nearHTML ? APP.nearHTML() : ''}</div>
    ${stops.length ? `<h3>Your stops</h3>` : ''}<div class="links">${stops.map(c => `<button data-stop="${c.i}">${esc(c.name.replace(' Dadès', ''))} <small style="color:var(--sub)">${STAYD[c.name][0].slice(8)}–${STAYD[c.name][1].slice(8)} Dec</small></button>`).join('')}</div>
-   <h3>Pages</h3>${[['plan', 'Get around', 'Compare train, bus, taxi and driving'], ['tours', 'Tours', 'Desert, mountain and day tours, with booking'], ['logistics', 'Logistics', 'Budget, money, data, safety, weather'], ['places', 'Places', 'Every town, sortable, tap to fly there']].map(([p, t, s]) => `<button class="lnk" data-go="${p}"><span>${t}<small>${s}</small></span></button>`).join('')}
+   <h3>Pages</h3>${[['plan', 'Get around', 'Compare train, bus, taxi and driving'], ['tours', 'Tours', 'Desert, mountain and day tours, with booking'], ['logistics', 'Logistics', 'Budget, money, data, safety, weather'], ['explore', 'Explore', 'Regions, cities and landscapes: stats, scores, reading list']].map(([p, t, s]) => `<button class="lnk" data-go="${p}"><span>${t}<small>${s}</small></span></button>`).join('')}
    ${rec.length ? `<h3>Recently viewed</h3>${rec.map((h, i) => `<button class="lnk" data-rec="${i}"><span>${esc(nameOf(h))}<small>${esc(kindOf(h))}</small></span></button>`).join('')}` : ''}</div>`;
   const pb = $('pbody'); pb.querySelectorAll('[data-go]').forEach(b => b.onclick = () => showPage(b.dataset.go)); pb.querySelectorAll('[data-rec]').forEach(b => b.onclick = () => goTo(rec[+b.dataset.rec])); pb.querySelectorAll('[data-stop]').forEach(b => b.onclick = () => goTo({ t: 'c', o: D.cities[+b.dataset.stop] }));
   if ($('hchips')) renderChips($('hchips')); }
 $('pbody').addEventListener('scroll', () => $('pbody').classList.toggle('scrolled', $('pbody').scrollTop > 2), { passive: true });
 
 // ================= sidebar open / close (same button, same place) =================
-const setLcol = v => { st.ui.lcol = v ? 1 : 0; save(); applyBody(); if (!v) { if (page === 'map' && !sel) renderHome(); if (MOBILE()) sheetTo(sheetState === 'full' ? 'full' : 'half'); } settle(0); req(); };
+const setLcol = v => { st.ui.lcol = v ? 1 : 0; save(); applyBody(); setTimeout(moveInd, 30); setTimeout(moveInd, 300); if (!v) { if (page === 'map' && !sel) renderHome(); if (MOBILE()) sheetTo(sheetState === 'full' ? 'full' : 'half'); } settle(0); req(); };
 $('sbBtn').onclick = () => setLcol(!st.ui.lcol);
 
 // ================= phone sheets: detents + fast, finger-following drag =================
@@ -673,16 +679,18 @@ const presetBar = p => !st.ui.presets || !hasPreset(p) ? '' : `<div class="prese
 function wirePreset(root, p) { root.querySelectorAll('[data-pre]').forEach(b => b.onclick = () => { const a = b.dataset.pre;
   if (a === 'save') { const s = snapL(); delete s.type; st.ui.preset[p] = s; } else if (a === 'reset') { delete st.ui.preset[p]; if (st.ui.userLayers) loadL(st.ui.userLayers); loadL(PRESETS[p]); } else if (a === 'off') { st.ui.presets = 0; if (st.ui.userLayers) { loadL(st.ui.userLayers); st.ui.userLayers = null; } }
   save(); ui(); req(); showPage(p); }); }
-function setPage(p) { page = p; document.querySelectorAll('#dock [data-pg]').forEach(b => { if (b.dataset.pg === p) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); applyBody(); }
-function showPage(p) { const prev = page; if (p !== 'map') { sel = null; selOutline = null; selRegion = null; fromPage = null; }
+const moveInd = () => requestAnimationFrame(() => { const d = $('dock'), i = $('dind'); if (!d || !i) return; const b = d.querySelector('[aria-current=page]'); if (!b) { i.style.opacity = 0; return; } i.style.opacity = 1; i.style.width = b.offsetWidth + 'px'; i.style.transform = `translateX(${b.offsetLeft}px)`; });
+function setPage(p) { page = p; document.body.classList.toggle('xpon', p === 'explore'); if (p === 'explore' && window.EXPLORE) EXPLORE.show(); document.querySelectorAll('#dock [data-pg]').forEach(b => { if (b.dataset.pg === p) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); applyBody(); moveInd(); }
+const PSCR = {};
+function showPage(p) { const prev = page; if (prev && prev !== 'explore' && $('pbody')) PSCR[prev + (sel ? ':sel' : '')] = $('pbody').scrollTop; if (p === 'explore') { setPage(p); ui(); return; } if (p !== 'map') { sel = null; selOutline = null; selRegion = null; fromPage = null; }
   setPage(p); if (st.ui.lcol) { st.ui.lcol = 0; save(); applyBody(); }
-  if (p !== 'plan') delete overlays.plan; if (p !== 'tours') delete overlays.tour;
+  if (p !== 'plan') delete overlays.plan; if (p !== 'tours') { delete overlays.tour; delete overlays.itin; }
   applyPreset(prev, p);
-  if (p === 'map') { if (sel) openSel(sel, { keepBack: true }); else renderHome(); } else { $('pbody').innerHTML = ''; $('pbody').scrollTop = 0; APP.onPage && APP.onPage(p); }
+  if (p === 'map') { if (sel) openSel(sel, { keepBack: true }); else renderHome(); } else { $('pbody').innerHTML = ''; $('pbody').scrollTop = 0; APP.onPage && APP.onPage(p); const y = PSCR[p]; if (y) requestAnimationFrame(() => { $('pbody').scrollTop = y; }); }
   if (MOBILE()) sheetTo(p === 'map' ? (sel ? 'half' : 'half') : (p === 'plan' || p === 'tours') ? 'half' : 'full');
   ui(); setTimeout(() => settle(0), 280); req(); }
 document.querySelectorAll('#dock [data-pg]').forEach(b => b.onclick = () => { if (b.dataset.pg === page && !st.ui.lcol && !MOBILE() && page !== 'map') { setLcol(1); return; } showPage(b.dataset.pg); });
-addEventListener('resize', () => { applyBody(); if (MOBILE()) { sheetTo(sheetState); layTo(layState); } else { $('panel').style.removeProperty('--ph'); } });
+addEventListener('resize', () => { applyBody(); moveInd(); if (MOBILE()) { sheetTo(sheetState); layTo(layState); } else { $('panel').style.removeProperty('--ph'); } });
 
 // ---------- 3D terrain mode (Mapbox GL + terrain-DEM; website version only) ----------
 const R5 = v => Math.round(v * 1e5) / 1e5;
@@ -787,8 +795,10 @@ function m3Static() {
   for (const mk of uniq([2, ...Object.values(TIERK)])) L({ id: 'm3-city-' + mk, type: 'circle', source: 'm3cities', filter: ['==', ['get', 'mk'], mk], minzoom: mk ? zK(mk) : 0, paint: { 'circle-radius': ['get', 'rad'], 'circle-color': ['get', 'col'], 'circle-stroke-color': ['case', ['==', ['get', 'cap'], 1], '#fff', '#000'], 'circle-stroke-width': ['case', ['==', ['get', 'cap'], 1], 3, 1.6], 'circle-pitch-alignment': 'viewport', 'circle-pitch-scale': 'viewport' } });
   for (const lk of [0, 1.7, 5, 6.5]) T({ id: 'm3-cityl-' + lk, source: 'm3cities', filter: ['==', ['get', 'lk'], lk], minzoom: lk ? zK(lk) : 0, layout: { 'text-field': ['get', 'n'], 'text-font': ['step', ['get', 'tier'], ['literal', FONTB], 3, ['literal', FONT]], 'text-size': ['get', 'fs'], 'text-anchor': 'left', 'text-offset': [.85, 0], 'symbol-sort-key': ['get', 'tier'] } });
   T({ id: 'm3-reglab', source: 'm3reglab', maxzoom: zK(4.5) + .3, layout: { 'text-field': ['get', 'n'], 'text-font': FONTB, 'text-size': 10.5, 'text-letter-spacing': .1, 'text-max-width': 9, 'text-allow-overlap': false } }, { 'text-color': ['case', ['==', ['get', 'on'], 1], '#64d2ff', 'rgba(255,255,255,.72)'] });
-  L({ id: 'm3-ovp', type: 'circle', source: 'm3ovp', paint: { 'circle-radius': 10, 'circle-color': ['get', 'col'], 'circle-stroke-color': '#000', 'circle-stroke-width': 2, 'circle-pitch-alignment': 'viewport', 'circle-pitch-scale': 'viewport' } });
-  L({ id: 'm3-ovp-l', type: 'symbol', source: 'm3ovp', layout: { 'text-field': ['get', 'lab'], 'text-font': FONTB, 'text-size': 11, 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#000' } });
+  const OVZ = ['all', ['>=', ['zoom'], ['get', 'mz']], ['<', ['zoom'], ['get', 'xz']]];
+  L({ id: 'm3-ovp', type: 'circle', source: 'm3ovp', filter: OVZ, paint: { 'circle-radius': ['get', 'r'], 'circle-color': ['get', 'col'], 'circle-stroke-color': '#000', 'circle-stroke-width': 2, 'circle-pitch-alignment': 'viewport', 'circle-pitch-scale': 'viewport' } });
+  L({ id: 'm3-ovp-n', type: 'symbol', source: 'm3ovp', filter: ['all', OVZ, ['>=', ['zoom'], ['get', 'nz']]], layout: { 'text-field': ['get', 'nm'], 'text-font': FONTB, 'text-size': 12, 'text-anchor': 'left', 'text-offset': [1.3, 0], 'text-optional': true, 'text-max-width': 12 }, paint: { 'text-color': '#fff', ...HALO } });
+  L({ id: 'm3-ovp-l', type: 'symbol', source: 'm3ovp', filter: OVZ, layout: { 'text-field': ['get', 'lab'], 'text-font': FONTB, 'text-size': 11, 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#000' } });
   L({ id: 'm3-selp', type: 'circle', source: 'm3selp', paint: { 'circle-radius': 15, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.6, 'circle-pitch-alignment': 'viewport', 'circle-pitch-scale': 'viewport' } });
   T({ id: 'm3-selp-l', source: 'm3selp', layout: { 'text-field': ['get', 'n'], 'text-font': FONTB, 'text-size': 13, 'text-anchor': 'left', 'text-offset': [1.6, 0], 'text-allow-overlap': true } });
 }
@@ -807,7 +817,7 @@ function m3Images() { // flat-map image layers with the same strengths the canva
   if (m3ElevOn) op('m3-im-elev', st.base.elev ? (sat ? .55 : .9) : 0); }
 function m3Data() { // rebuild what depends on toggles / selection / overlays
   if (!M3 || !m3Ready) return; const s = id => M3.getSource(id), B = L1 || L0, meta = L1 ? LN.L1 : LN.L0;
-  const sig = JSON.stringify([st.ui.tod, st.ui.nightCol, st.type, st.color, st.master, st.roads, st.svc, st.base, st.cats, st.osm, st.tiers, st.labels, !!L1, !!PT, !!RL, !!IMG.elev, sel && (sel.t + (sel.o.name || sel.o.n || (sel.o[3] && sel.o[3].n) || sel.o.i || sel.o.code)), selRegion && selRegion.iso, selOutline && selOutline.i, Object.keys(overlays).map(k => k + overlays[k].map(o => [o.geo ? o.geo.length : 0, o.c, o.w, o.alpha, o.pts && o.pts.map(String).join('/')].join(':')).join())]);
+  const sig = JSON.stringify([st.ui.tod, st.ui.nightCol, st.type, st.color, st.master, st.roads, st.svc, st.base, st.cats, st.osm, st.tiers, st.labels, !!L1, !!PT, !!RL, !!IMG.elev, sel && (sel.t + (sel.o.name || sel.o.n || (sel.o[3] && sel.o[3].n) || sel.o.i || sel.o.code)), selRegion && selRegion.iso, selOutline && selOutline.i, Object.keys(overlays).map(k => k + overlays[k].map(o => [o.geo ? o.geo.length : 0, o.c, o.w, o.alpha, o.pts && o.pts.map(String).join('/'), o.minK, o.maxK, o.hi, o.names && o.names.join('/')].join(':')).join())]);
   if (sig === m3Sig) return; setTimeout(m3Night, 0); const roadsChanged = !m3Sig || m3L1 !== !!L1; m3Sig = sig; m3Images();
   if (roadsChanged) { m3L1 = !!L1; const f = []; for (const key of ['river', 'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unpaved', 'track', 'rail', 'rail_hs', 'rail_construction']) if (meta[key]) f.push(ML(binLines(B, meta[key]), { c: key })); s('m3roads').setData(FC(f));
     if (L1) { const cf = [], { col } = L1, colOf = i => { let cs = LN.cols[col[i]] || ''; if (!/^#?[0-9a-f]{3,6}$/i.test(cs) && !/^[a-z]+$/i.test(cs)) return null; return cs[0] === '#' || /^[a-z]+$/i.test(cs) ? cs : '#' + cs; };
@@ -822,7 +832,7 @@ function m3Data() { // rebuild what depends on toggles / selection / overlays
     for (const t of TR.trains) { const hs = t.kind === 'hs'; if (hs ? !st.svc.boraq : !st.svc.intercity) continue; sv.push(ML([geoLL(t.geo)], { col: hs ? TC.hs : TC.train, w: hs ? 4 : freqW(t.perDay), a: hs ? 1 : .9, glow: hs ? 1 : 0 })); } }
   s('m3svc').setData(FC(sv));
   const ov = []; for (const n in overlays) for (const o of overlays[n]) if (o.geo && o.geo.length > 1) ov.push(ML([geoLL(o.geo)], { col: o.c, w: o.w || 4, a: o.alpha ?? 1, dash: o.dash ? 1 : 0 })); s('m3ov').setData(FC(ov));
-  const op = []; for (const n in overlays) for (const o of overlays[n]) if (o.pts) o.pts.forEach((q, i) => { if (q && isFinite(q[0])) op.push(PTF(q[0], q[1], { col: o.c || '#fff', lab: o.lab ? String(o.lab[i] ?? '') : String(i + 1) })); }); s('m3ovp').setData(FC(op));
+  const op = []; for (const n in overlays) overlays[n].forEach((o, j) => { if (o.pts) o.pts.forEach((q, i) => { if (q && isFinite(q[0])) op.push(PTF(q[0], q[1], { col: o.c || '#fff', lab: o.lab ? String(o.lab[i] ?? '') : String(i + 1), r: (o.r || 9) + 1, mz: o.minK != null ? zOfK(o.minK) : 0, xz: o.maxK != null ? zOfK(o.maxK) : 30, nz: o.nameK != null ? zOfK(o.nameK) : 0, nm: o.names ? String(o.names[i] || '') : '', pk: o.pick ? n + '|' + j + '|' + i : '' })); }); }); s('m3ovp').setData(FC(op));
   s('m3sel').setData(selRegion ? { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: dRings(selRegion.d) } } : FC([]));
   s('m3out').setData(selOutline ? { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: selOutline.p.map(r => { const q = r.map(p => ll5(p[0], p[1])); q.push(q[0]); return q; }) } } : FC([]));
   // labels + markers
@@ -870,7 +880,7 @@ function m3Ctl() {
   M3.on('movestart', e => { if (e.originalEvent && e.originalEvent.type !== 'mousemove') m3Spin = null; });
   el.addEventListener('contextmenu', e => e.preventDefault()); el.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
   M3.on('styleimagemissing', e => { if (!e.id.startsWith('b|') || M3.hasImage(e.id)) return; const { img, pr } = m3Icon(e.id); M3.addImage(e.id, img, { pixelRatio: pr }); });
-  M3.on('click', e => { if (m3Space) return; const p = e.point, f = M3.queryRenderedFeatures([[p.x - 9, p.y - 9], [p.x + 9, p.y + 9]], { layers: M3HIT() }).find(f => f.properties.t);
+  M3.on('click', e => { if (m3Space) return; const p = e.point; { const ov = M3.queryRenderedFeatures([[p.x - 10, p.y - 10], [p.x + 10, p.y + 10]], { layers: ['m3-ovp'] }).find(f => f.properties.pk); if (ov) { const [n, j, i] = ov.properties.pk.split('|'), o = overlays[n] && overlays[n][+j]; if (o && o.pick) { o.pick(+i); return; } } } const f = M3.queryRenderedFeatures([[p.x - 9, p.y - 9], [p.x + 9, p.y + 9]], { layers: M3HIT() }).find(f => f.properties.t);
     if (f) { const h = m3Hit(f.properties); if (h && h.o) { m3Fly = h.t === 'g'; openSel(h); if (h.t === 'g') APP.fitReg(h.o); m3Fly = true; } return; }
     const [wx, wy] = proj(e.lngLat.lng, e.lngLat.lat);
     if (M3.getZoom() > zOfK(8)) { if (OUT) { const fo = outlineAt(wx, wy); if (fo) { m3Fly = false; openSel({ t: 'f', o: fo }); m3Fly = true; return; } } else loadOut(); }
@@ -1051,7 +1061,7 @@ function m3Extra() { const L = o => M3.addLayer(o), S = id => M3.addSource(id, {
   for (const id of ['m3wild', 'm3boom']) S(id);
   L({ id: 'm3-wild', type: 'symbol', source: 'm3wild', minzoom: 7.5, layout: { 'icon-image': ['get', 'ic'], 'icon-allow-overlap': true, 'text-field': ['get', 'n'], 'text-font': FONTB, 'text-size': 11, 'text-anchor': 'left', 'text-offset': [1.35, 0], 'text-optional': true, 'text-max-width': 10 }, paint: { 'text-color': '#ffe7a8', ...HALO } });
   L({ id: 'm3-boom', type: 'circle', source: 'm3boom', paint: { 'circle-radius': ['get', 'r'], 'circle-color': ['get', 'c'], 'circle-opacity': ['get', 'a'], 'circle-blur': .6, 'circle-pitch-alignment': 'viewport', 'circle-emissive-strength': 1 } });
-  M3.getSource('m3wild').setData(FC(WILD.map(w => PTF(...proj(w.lon, w.lat), { ic: icon(w.c, w.e), n: w.n }))));
+  M3.getSource('m3wild').setData(FC([]));
   m3Night(); fxKick(); }
 // ---- wildlife and people-with-animals, where they are typically seen (not live tracking) ----
 const WILD = [
@@ -1254,6 +1264,6 @@ function engSnd() { const on = sndOn() && FL && !FL.crashed; if (!on) { if (ENG)
 function stallHorn() { if (!sndOn() || !AC || performance.now() - STH < 450) return; STH = performance.now(); const a = AC, o = a.createOscillator(), g2 = a.createGain(); o.type = 'square'; o.frequency.value = 620; g2.gain.value = .05; o.connect(g2); g2.connect(SG); o.start(); o.stop(a.currentTime + .3); }
 function sndHit(k) { if (!sndOn() || !AC) return; const a = AC, s = a.createBufferSource(); s.buffer = noiseBuf(); const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = k > .5 ? 500 : 2500; const g2 = a.createGain(), t = a.currentTime; g2.gain.setValueAtTime(k, t); g2.gain.exponentialRampToValueAtTime(.001, t + (k > .5 ? 2.5 : .35)); s.connect(f); f.connect(g2); g2.connect(SG); s.start(); s.stop(t + 3); }
 
-window.APP = { m3SetHTML: () => m3SetHTML(), m3SetWire: el => m3SetWire(el), flyMenu: () => flyMenu(), flyStart: c => flyStart(c), get FL() { return FL; }, trainsNow: () => trainsNow(), WILD, set3D: v => set3D(v), get M3() { return M3; }, get M3ON() { return M3ON; }, get P2() { return P2; }, get ECON() { return ECON; }, fitReg: r => { const pts = D.cities.filter(c => inReg(c, r)).map(c => [c.x, c.y]); if (pts.length) fitPts(pts); }, _view: () => ({ ...view, under: unproj((1000 - view.x) / view.k, (300 - view.y) / view.k), W, H }), get MB() { return MB; }, get mbState() { return { mbReady, mbFail }; }, gsrc, VERSION, get D() { return D; }, get TR() { return TR; }, get PT() { return PT; }, get st() { return st; }, get GAL() { return GAL; }, get PH() { return PH; }, set PH(v) { }, get page() { return page; }, C, CATS, OSMK, TIERS, LCN, SVG, PAGEN, esc, clean, norm, fmt, money, cadRange, gm, gpin, gdir, gsearch, wiki, yt, bookingURL, unproj, proj, hav, sun, climAt, elevAt, overlays, req, fit, fitPts, flyTo, home, openSel, goTo, showPage, setPage, acBox, searchIdx, xyOf, llOf, nameOf, fetchBin, emo, save, ui, closePanel, scoreCol, tile, applyBody, settle, presetBar, wirePreset, sheetTo, getP, setP, MOBILE };
+window.APP = { m3SetHTML: () => m3SetHTML(), m3SetWire: el => m3SetWire(el), flyMenu: () => flyMenu(), flyStart: c => flyStart(c), get FL() { return FL; }, trainsNow: () => trainsNow(), WILD, set3D: v => set3D(v), get M3() { return M3; }, get M3ON() { return M3ON; }, get P2() { return P2; }, get ECON() { return ECON; }, fitReg: r => { const pts = D.cities.filter(c => inReg(c, r)).map(c => [c.x, c.y]); if (pts.length) fitPts(pts); }, _view: () => ({ ...view, under: unproj((1000 - view.x) / view.k, (300 - view.y) / view.k), W, H }), get MB() { return MB; }, get mbState() { return { mbReady, mbFail }; }, gsrc, VERSION, nearby, mapCenter: () => { if (M3ON && M3) { const c = M3.getCenter(); return proj(c.lng, c.lat); } const p = pads(), sx = (p.l + W - p.r) / 2, sy = ((p.t || 0) + H - (p.b || 0)) / 2; return [(sx - view.x) / view.k, (sy - view.y) / view.k]; }, get D() { return D; }, get TR() { return TR; }, get PT() { return PT; }, get st() { return st; }, get GAL() { return GAL; }, get PH() { return PH; }, set PH(v) { }, get page() { return page; }, C, CATS, OSMK, TIERS, LCN, SVG, PAGEN, esc, clean, norm, fmt, money, cadRange, gm, gpin, gdir, gsearch, wiki, yt, bookingURL, unproj, proj, hav, sun, climAt, elevAt, overlays, req, fit, fitPts, flyTo, home, openSel, goTo, showPage, setPage, acBox, searchIdx, xyOf, llOf, nameOf, fetchBin, emo, save, ui, closePanel, scoreCol, tile, applyBody, settle, presetBar, wirePreset, sheetTo, getP, setP, MOBILE };
 applyBody();
 })();
