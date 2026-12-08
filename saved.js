@@ -25,10 +25,10 @@ function nearest(o) { let b = null, bd = 1e9; for (const s of D.saved) { const d
 
 // ---------- sprites (shared with the map)
 const sprites = {};
-function sprite(k) { if (sprites[k]) return sprites[k]; const c = document.createElement('canvas'); c.width = c.height = 72; const g = c.getContext('2d'); const col = k === 'food' ? '#4aa3ff' : k === 'sugg' ? '#ffd60a' : LI[k][3];
+function sprite(k) { if (sprites[k]) return sprites[k]; const c = document.createElement('canvas'); c.width = c.height = 72; const g = c.getContext('2d'); const ex = (window.SVEXTRA || {})[k]; const col = ex ? ex[0] : k === 'food' ? '#4aa3ff' : k === 'sugg' ? '#ffd60a' : LI[k][3];
   g.beginPath(); g.arc(36, 36, 31, 0, 7); g.fillStyle = 'rgba(22,22,28,.94)'; g.fill(); g.lineWidth = 4.5; g.strokeStyle = col; g.stroke();
   if (k === 'want') { g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#30d158'; g.lineWidth = 4.2; g.beginPath(); g.moveTo(26, 52); g.lineTo(26, 20); g.moveTo(26, 22); g.lineTo(50, 22); g.lineTo(44.5, 31); g.lineTo(50, 40); g.lineTo(26, 40); g.stroke(); }
-  else { g.font = '34px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ico(k), 36, 39); }
+  else { g.font = '34px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ex ? ex[1] : ico(k), 36, 39); }
   return sprites[k] = c; }
 window.SVSPRITE = sprite;
 

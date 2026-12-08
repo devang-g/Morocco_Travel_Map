@@ -492,6 +492,31 @@ body.svon .panel,body.svon .fabs,body.svon #topbar,body.svon #sheet,body.svon #t
 #svcard .svx{position:absolute;right:8px;top:6px;border:0;background:none;color:#fff;font-size:22px;line-height:1;cursor:pointer}
 .dock button span{font-size:9.2px}
 @media (max-width:760px){.svtop{grid-template-columns:1fr}.svmini.big{max-height:200px}.svgrid{grid-template-columns:1fr}.svreg{grid-template-columns:70px 1fr}}
+
+/* ===== v13: winter roads, temperature, self-booked activities, button placement ===== */
+#excard{position:fixed;left:50%;transform:translate(-50%,16px);bottom:calc(var(--ft,60px) + 28px);width:min(440px,calc(100vw - 20px));max-height:min(62dvh,560px);overflow:auto;z-index:20;display:none;padding:12px 12px 10px;border-radius:18px;background:rgba(28,28,34,.95);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border:.5px solid rgba(255,255,255,.18);box-shadow:0 10px 30px rgba(0,0,0,.5);color:#fff;font-size:13px;line-height:1.45}
+#excard.on{display:block;transform:translate(-50%,0)}#excard .svx{position:sticky;float:right;top:0;border:0;background:none;color:#fff;font-size:24px;line-height:1;cursor:pointer}
+#excard p{margin:6px 0}
+.exh{display:flex;gap:10px;align-items:center;cursor:pointer}.exh b{display:block;font-size:14.5px}.exh small{display:block;color:var(--sub,#c7c7cc);font-size:12px}
+.exi{flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-size:19px;box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.25)}
+.exgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}.exgrid>div{background:rgba(255,255,255,.06);border-radius:10px;padding:7px 9px;font-size:12.5px;line-height:1.4}.exgrid>div.w{grid-column:1/-1}
+.exgrid small{display:block;color:var(--sub,#aeaeb2);font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}.exgrid b{display:block;font-size:14px}.exgrid i{display:block;font-style:normal;color:var(--sub,#aeaeb2);font-size:11.5px}
+.exs{display:inline-block;border-radius:6px;padding:0 6px;font-size:11px;margin-right:4px}.exs.s1{background:#1f6f3b}.exs.s2{background:#8a6a12}.exs.s3{background:#8a2a22}
+.exr{display:inline-block;border-radius:7px;padding:2px 8px;font-size:12px;color:#000}
+.exlay{padding:10px 14px 4px}.exlay>b{display:block;font-size:12px;color:var(--sub);margin-bottom:6px;text-transform:uppercase;letter-spacing:.04em}.exlay>div{display:flex;flex-wrap:wrap;gap:6px}.exlay small{opacity:.7}
+.exlay button{border:.5px solid var(--line);background:rgba(255,255,255,.06);color:inherit;border-radius:999px;padding:6px 12px;font:600 12.5px -apple-system,Inter,sans-serif;cursor:pointer;display:inline-flex;gap:4px;align-items:center}.exlay button[aria-pressed=true]{background:#2a62c9;border-color:#6aa2ff}
+.exlay .exlbl{font-size:12px;color:var(--sub);margin-right:2px;align-self:center}.exleg{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 2px 2px;font-size:11.5px;color:var(--sub)}.exleg span{display:flex;gap:5px;align-items:center}.exleg i{width:16px;height:4px;border-radius:2px}
+.exleg .exramp{width:60%;height:8px;border-radius:4px}
+.exday{display:flex;gap:7px;margin:7px 0;font-size:12.5px;line-height:1.45;background:rgba(255,255,255,.05);border-radius:10px;padding:7px 9px}.exday.w{background:rgba(255,69,58,.12)}.exday>span{flex:1;min-width:0}
+.exlink{border:0;background:none;padding:0;text-align:left;display:inline;color:#6aa2ff;font:inherit;cursor:pointer;text-decoration:none}.exlink:hover{text-decoration:underline}
+.excard2{border:.5px solid var(--line);border-radius:14px;padding:10px;margin:8px 0;background:rgba(255,255,255,.03)}.excard2 .exh .svch{margin-left:auto;transition:transform .2s}.excard2.open .exh .svch{transform:rotate(180deg)}
+.excard2 .svb,#excard .svb{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#tview{flex-wrap:wrap}
+@media (max-width:760px){
+ body.lcol:not(:has(#sheet.on)):not(:has(#svcard.on)):not(:has(#excard.on)) .fabs{top:auto;bottom:calc(58px + max(10px,calc(var(--sb) * .35 + 5px)) + 12px)}
+ body.lcol:not(:has(#sheet.on)):not(:has(#svcard.on)):not(:has(#excard.on)) .top:not(.open) .search{position:fixed;left:8px;top:auto;bottom:calc(58px + max(10px,calc(var(--sb) * .35 + 5px)) + 12px);z-index:12;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+ #excard{bottom:calc(58px + max(10px,calc(var(--sb) * .35 + 5px)) + 10px)}
+}
 </style></head>
 <body class="lcol">
 <div id="mb" aria-hidden="true"></div><div id="mbc"></div><div id="m3"></div><canvas id="m3sky" aria-hidden="true"></canvas>
@@ -508,7 +533,7 @@ body.svon .panel,body.svon .fabs,body.svon #topbar,body.svon #sheet,body.svon #t
  <button class="fab glass" id="bLayers" aria-label="Layers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 12.5l9 5 9-5"/><path d="M3 16.5l9 5 9-5" opacity=".5"/></svg></button>
 </div>
 <div class="sheet glass" id="sheet"></div>
-<main id="explore" aria-label="Explore Morocco"></main>
+<main id="explore" aria-label="Background on Morocco"></main>
 <main id="saved" aria-label="Saved places"></main><main id="food" aria-label="Food and cuisine"></main>
 <div class="fhud" id="fhud"></div><div class="fmenu glass" id="fmenu"></div>
 <div class="mpill glass" id="mpill"></div>
@@ -517,17 +542,18 @@ body.svon .panel,body.svon .fabs,body.svon #topbar,body.svon #sheet,body.svon #t
 <nav class="dock" id="dock" aria-label="Pages"><span class="dind" id="dind" aria-hidden="true"></span>
  <button data-pg="map" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg><span>Map</span></button>
  <button data-pg="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8.2 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.8"/></svg><span>Get around</span></button>
- <button data-pg="tours"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20c3-6 6-9 9-9s6 3 9 9"/><path d="M12 11V4l5 2.2-5 2.2"/></svg><span>Tours</span></button>
+ <button data-pg="tours"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4M8 14h3M8 17h6"/></svg><span>Itinerary</span></button>
  <button data-pg="logistics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7" width="17" height="12.5" rx="2.5"/><path d="M9 7V5.2A1.2 1.2 0 0 1 10.2 4h3.6A1.2 1.2 0 0 1 15 5.2V7M3.5 12.5h17"/></svg><span>Logistics</span></button>
- <button data-pg="explore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/></svg><span>Explore</span></button>
  <button data-pg="food"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11h18a8.5 8.5 0 0 1-8.5 8h-1A8.5 8.5 0 0 1 3 11z"/><path d="M8 20.5h8M15 3.5l-2.5 6"/></svg><span>Food</span></button>
+ <button data-pg="explore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/></svg><span>Background</span></button>
  <button data-pg="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
 </nav>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
-<script src="charts.js?v=1796621124"></script>
-<script src="app.js?v=1796621124"></script>
-<script src="saved.js?v=11"></script>
-<script src="pages.js?v=1796621124"></script>
-<script src="itin.js?v=1796621124"></script>
-<script src="explore.js?v=1796621124"></script>
+<script src="charts.js?v=1796754038"></script>
+<script src="app.js?v=1796754038"></script>
+<script src="extras.js?v=1796754038"></script>
+<script src="saved.js?v=1796754038"></script>
+<script src="pages.js?v=1796754038"></script>
+<script src="itin.js?v=1796754038"></script>
+<script src="explore.js?v=1796754038"></script>
 </body></html>

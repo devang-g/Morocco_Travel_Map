@@ -128,7 +128,7 @@ function countryHTML() { const E = A().ECON; if (!E) return '<p class="src">Load
 // ---------- shell
 const SEGS = [['places', 'Places'], ['map', 'Map view'], ['read', 'Reading list'], ['country', 'Country']];
 function build() { const el = $('explore'); if (!el) return;
-  el.innerHTML = `${defs()}<header class="xhd"><div><h1>Explore Morocco</h1><p class="lede">Regions, cities, towns, villages and landscapes: numbers, my scores, history and a bit of teasing.</p></div>
+  el.innerHTML = `${defs()}<header class="xhd"><div><h1>Background</h1><p class="lede">Regions, cities, towns, villages and landscapes: numbers, my scores, history, comparisons with places you know, and a bit of teasing.</p></div>
    <div class="seg2" role="tablist">${SEGS.map(([k, l]) => `<button role="tab" data-seg="${k}" aria-selected="${ST.seg === k}">${l}</button>`).join('')}</div></header>
    ${SEGS.map(([k]) => `<section class="xpane" id="xp-${k}" ${ST.seg === k ? '' : 'hidden'}></section>`).join('')}`;
   el.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { ST.seg = b.dataset.seg; save(); el.querySelectorAll('[data-seg]').forEach(x => x.setAttribute('aria-selected', x.dataset.seg === ST.seg)); SEGS.forEach(([k]) => $('xp-' + k).hidden = k !== ST.seg); paint(ST.seg, true); });
@@ -170,7 +170,7 @@ function showOnMap(o) { const a = A(); if (!a || !a.D) return;
   if (o.type === 'area') { const p = o.photo && a.D.pois.find(p => 'p:' + p.name === o.photo); const k = Math.max(3, Math.min(10, 70 / (o.r || 10))); if (p) { a.openSel({ t: 'p', o: p }); a.flyTo(o.x, o.y, k); return; } a.showPage('map'); a.flyTo(o.x, o.y, k); } }
 // ---------- page hook
 let ready = null;
-function show() { document.body.classList.add('xpon'); if (built) return; const el = $('explore'); if (el) el.innerHTML = '<p class="src" style="padding:24px">Loading Explore…</p>'; ready = ready || load(); ready.then(() => { build(); }).catch(e => { if (el) el.innerHTML = `<p class="src" style="padding:24px">Could not load Explore data (${esc(e.message)}).</p>`; }); }
+function show() { document.body.classList.add('xpon'); if (built) return; const el = $('explore'); if (el) el.innerHTML = '<p class="src" style="padding:24px">Loading Background…</p>'; ready = ready || load(); ready.then(() => { build(); }).catch(e => { if (el) el.innerHTML = `<p class="src" style="padding:24px">Could not load Explore data (${esc(e.message)}).</p>`; }); }
 function hide() { document.body.classList.remove('xpon'); }
 addEventListener('econ-ready', () => { if (built) rerender('country'); });
 window.EXPLORE = { show, hide, get built() { return built; } };
